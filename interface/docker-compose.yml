@@ -1,0 +1,26 @@
+# Sobe backend + frontend juntos. Espera o ScholarSafe-Backend clonado ao lado desta pasta:
+#   ScholarSafeUFC/
+#     ScholarSafe-Backend/
+#     ScholarSafe-Frontend/   <- esta pasta
+services:
+  api:
+    build: ../ScholarSafe-Backend
+    environment:
+      DATABASE_URL: sqlite:////data/scholarsafe.db
+      DATASETS_DIR: /data/processed
+    volumes:
+      - scholarsafe-data:/data
+    restart: unless-stopped
+
+  web:
+    build: .
+    environment:
+      BACKEND_URL: http://api:8000
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  scholarsafe-data:
