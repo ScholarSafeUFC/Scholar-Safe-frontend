@@ -1,10 +1,11 @@
-# Sobe backend + frontend juntos. Espera o ScholarSafe-Backend clonado ao lado desta pasta:
+# Sobe backend + frontend juntos. Espera o ScholarSafe-Backend clonado ao lado deste repositório:
 #   ScholarSafeUFC/
 #     ScholarSafe-Backend/
-#     ScholarSafe-Frontend/   <- esta pasta
+#     Scholar-Safe-frontend/
+#       interface/   <- esta pasta
 services:
   api:
-    build: ../ScholarSafe-Backend
+    build: ../../ScholarSafe-Backend
     environment:
       DATABASE_URL: sqlite:////data/scholarsafe.db
       DATASETS_DIR: /data/processed

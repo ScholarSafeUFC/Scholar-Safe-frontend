@@ -29,7 +29,7 @@ Para criar o usuário inicial, rode no backend: `python create_admin.py`. Ele cr
 ## Produção (Docker)
 
 ```bash
-# com ScholarSafe-Backend clonado ao lado desta pasta
+# com ScholarSafe-Backend clonado ao lado deste repositório (../../ScholarSafe-Backend)
 docker compose up --build   # interface em http://localhost:8080
 ```
 
