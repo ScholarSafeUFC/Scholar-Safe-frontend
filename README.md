@@ -118,17 +118,18 @@ Elas seguem as heurísticas de Nielsen e o WCAG 2.1 AA.
 
 ```
 interface/
-  src/main.js          cabeçalho (curso/semestre), abas, roteador (hash), sessão, tema
-  analytics.js     indicadores de permanência (sem DOM): padrões, saídas, escore, retrospectiva
-  course-data.js   cache das trajetórias por curso, semestre escolhido, contatos marcados
-  acomp.js         peças das abas de acompanhamento (indicadores, selos, avisos)
-  api.js           cliente da API (cookie de sessão, mensagens de erro amigáveis)
-  ui.js            componentes: campos, alertas, diálogos, toasts, dropzone, formatação
-  charts.js        gráfico de barras de notas (Chart.js) com cores do tema
-  styles.css       tokens de design (claro/escuro) e componentes
-  pages/           uma tela por arquivo
-backend-patch/     rotas sugeridas para o backend
-nginx/             configuração de produção
+  src/
+    main.js          cabeçalho (curso/semestre), abas, roteador (hash), sessão, tema
+    analytics.js     indicadores de permanência (sem DOM): padrões, saídas, escore, retrospectiva
+    course-data.js   cache das trajetórias por curso, semestre escolhido, contatos marcados
+    acomp.js         peças das abas de acompanhamento (indicadores, selos, avisos)
+    api.js           cliente da API (cookie de sessão, mensagens de erro amigáveis)
+    ui.js            componentes: campos, alertas, diálogos, toasts, dropzone, formatação
+    charts.js        gráfico de barras de notas (Chart.js) com cores do tema
+    styles.css       tokens de design (claro/escuro) e componentes
+    pages/           uma tela por arquivo
+  backend-patch/     rotas sugeridas para o backend
+  nginx/             configuração de produção
 ```
 
 ## Pontos de atenção no backend
