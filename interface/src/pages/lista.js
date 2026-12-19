@@ -213,7 +213,15 @@ export async function render(ctx) {
     try { localStorage.setItem(capKey, capacity.value); } catch { /* sem storage */ }
     draw();
   });
+
+  // Vindo da visão do curso (?aluno=): já abre a trajetória e destaca o aluno na lista.
+  const pre = query.aluno ? a.rows.find((r) => r.student.cod === String(query.aluno)) : null;
+  if (pre) {
+    selected = pre.student.cod;
+    if (pre.rank > cap() && pre.band !== 'baixo') followOpen = true;
+  }
   draw();
+  if (pre) showStudent(pre);
 
   const outcomeNote = a.outcomeKnown
     ? h('p', { class: 'note' }, icon('info'), `Semestre já fechado: cada aluno mostra o que aconteceu em ${a.next}. Use para conferir a lista, não para julgar contatos.`)

@@ -1,6 +1,8 @@
-import { h, card, fmtInt, fmtPct, linkButton, courseShort } from '../ui.js';
-import { semIdx, prevSem, cohortsAt, approvalFacts } from '../analytics.js';
-import { dataGate, kpi, lead, b, definitionsNote, pctOrDash } from '../acomp.js';
+import { h, icon, card, fmtInt, fmtPct, linkButton, courseShort } from '../ui.js';
+import { semIdx, prevSem, cohortsAt, approvalFacts, PATTERNS } from '../analytics.js';
+import { dataGate, kpi, lead, b, definitionsNote, pctOrDash, riskBadge, patternTag, stageTag, outcomeTag, bandLabel } from '../acomp.js';
+
+const TOP_ALERTS = 6; // quantos alertas a visão mostra antes de mandar para a lista completa
 
 // Situações de cada turma, na ordem em que aparecem na barra (e na legenda).
 // A ordem das cores foi validada para daltonismo (vizinhas distinguíveis): não reordene.
@@ -72,9 +74,50 @@ export async function render(ctx) {
   return h('div', { class: 'page' },
     h('h1', { class: 'sr-only', tabindex: '-1' }, `Visão do curso ${courseShort(course)} em ${sem}`),
     summary, kpis,
+    alerted.length ? h('div', { class: 'grid-main' }, alertsCard(a, alerted), patternsCard(a, alerted)) : null,
     cohortCard(cohorts, sem, a),
     factsCard(a),
     definitionsNote(a.method));
+}
+
+/** Os primeiros da lista de contato, com o motivo principal; cada linha abre o aluno na lista. */
+function alertsCard(a, alerted) {
+  const top = alerted.slice(0, TOP_ALERTS);
+  const list = h('ul', { class: 'alert-list' }, top.map((r) => {
+    const cod = r.student.cod;
+    const label = `Posição ${r.rank}: aluno ${cod}, faixa ${bandLabel(r.band)}, ${r.reasons[0]}. Abrir na lista de contato.`;
+    return h('li', {},
+      h('a', { class: 'alert-row', href: `#/lista?aluno=${encodeURIComponent(cod)}`, 'aria-label': label },
+        h('span', { class: 'alert-rank', 'aria-hidden': 'true' }, String(r.rank).padStart(2, '0')),
+        h('span', { class: 'alert-main' },
+          h('span', { class: 'cl-line' }, h('span', { class: 'alert-name' }, `Aluno ${cod}`), stageTag(r), patternTag(r.pattern)),
+          h('span', { class: 'alert-why' }, r.reasons[0])),
+        h('span', { class: 'alert-side' }, riskBadge(r.band), outcomeTag(a.outcomeKnown ? r.outcome : null))));
+  }));
+  return card('Alertas para análise', list, {
+    id: 'top-alerts',
+    eyebrow: `Maiores escores em ${a.sem}`,
+    description: `Os ${top.length} primeiros dos ${fmtInt(alerted.length)} alunos na faixa de risco alto. Clique para abrir a trajetória na lista de contato.`,
+    actions: h('a', { class: 'text-link', href: '#/lista' }, 'Abrir lista completa', icon('arrowR')),
+  });
+}
+
+/** Como os alertados se distribuem entre os padrões de trajetória (o "porquê" mais comum). */
+function patternsCard(a, alerted) {
+  const counts = PATTERNS.map((p) => ({ ...p, n: alerted.filter((r) => r.pattern === p.key).length }))
+    .filter((p) => p.n).sort((x, y) => y.n - x.n);
+  const max = Math.max(1, ...counts.map((c) => c.n));
+  const bars = h('ul', { class: 'hbars' }, counts.map((c) => h('li', { class: 'hbar' },
+    h('span', { class: 'hbar-label', title: c.hint }, c.label),
+    h('span', { class: 'hbar-track', 'aria-hidden': 'true' }, h('span', { class: 'hbar-fill', style: `width:${(c.n / max) * 100}%` })),
+    h('span', { class: 'hbar-value' }, fmtInt(c.n), h('small', {}, ` · ${fmtPct(c.n / alerted.length, 0)}`)))));
+  const defs = h('details', { class: 'chart-table' }, h('summary', {}, 'O que significa cada padrão?'),
+    h('ul', { class: 'hbars-note' }, counts.map((c) => h('li', {}, h('strong', {}, c.label), `: ${c.hint}.`))));
+  return card('Padrões entre os alertados', [bars, defs], {
+    id: 'alert-patterns',
+    eyebrow: `${fmtInt(alerted.length)} alunos em risco alto`,
+    description: 'Padrão de trajetória lido no próprio semestre. Mostra o que é mais comum entre os alertados, não a causa da saída.',
+  });
 }
 
 function cohortCard(cohorts, sem, a) {

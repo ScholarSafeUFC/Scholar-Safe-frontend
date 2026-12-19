@@ -59,6 +59,15 @@ const PATHS = {
   chevronL: '<path d="M15 18l-6-6 6-6"/>',
   chevronR: '<path d="M9 18l6-6-6-6"/>',
   arrowR: '<path d="M5 12h14M12 5l7 7-7 7"/>',
+  // Navegação e indicadores (traço no estilo Lucide)
+  dashboard: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  userMinus: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 11h-6"/>',
+  contact: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/>',
+  rewind: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+  graduation: '<path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/><path d="M22 10v6"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
 };
 
 export function icon(name, cls = '') {
@@ -71,21 +80,26 @@ export function icon(name, cls = '') {
 
 // ---------------------------------------------------------------- Layout
 
+/**
+ * Cabeçalho da tela. O título visível fica na barra superior (main.js); aqui o <h1> é
+ * só para leitores de tela (recebe o foco a cada troca de tela) e a descrição abre a página.
+ */
 export function pageHeader(title, subtitle, actions = []) {
   return h('header', { class: 'page-header' },
     h('div', {},
-      h('h1', { tabindex: '-1', id: 'page-title' }, title),
+      h('h1', { tabindex: '-1', id: 'page-title', class: 'sr-only' }, title),
       subtitle && h('p', { class: 'muted' }, subtitle),
     ),
     actions.length ? h('div', { class: 'page-actions' }, actions) : null,
   );
 }
 
-export function card(title, body, { description, actions, id, cls = '' } = {}) {
+export function card(title, body, { description, actions, id, cls = '', eyebrow } = {}) {
   const headingId = id ? `${id}-title` : undefined;
   return h('section', { class: `card ${cls}`, id, 'aria-labelledby': headingId },
     (title || actions) && h('div', { class: 'card-head' },
       h('div', {},
+        eyebrow && h('p', { class: 'eyebrow' }, eyebrow),
         title && h('h2', { id: headingId }, title),
         description && h('p', { class: 'muted small' }, description),
       ),

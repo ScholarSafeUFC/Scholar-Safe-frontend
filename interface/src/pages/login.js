@@ -54,15 +54,31 @@ export async function render({ navigate, setUser }) {
 
   setTimeout(() => user.focus(), 0);
 
+  // Painel institucional (decorativo para leitores de tela: o essencial está no formulário).
+  const feature = (iconName, title, text) => h('li', {},
+    h('span', { class: 'feat-icon' }, icon(iconName)),
+    h('span', {}, h('strong', {}, title), h('span', {}, text)));
+
   return h('div', { class: 'login-screen' },
-    h('main', { class: 'login-card', id: 'main' },
-      h('div', { class: 'login-brand' },
-        h('img', { src: '/logo.jpg', alt: 'ScholarSafe', width: '147', height: '80' }),
-        h('h1', {}, 'Entrar no ScholarSafe'),
-        h('p', { class: 'muted' }, 'Acompanhamento e prevenção de evasão acadêmica'),
+    h('aside', { class: 'login-aside', 'aria-label': 'Sobre o ScholarSafe' },
+      h('div', {},
+        h('p', { class: 'eyebrow' }, 'Acompanhamento de permanência · Educometrika/UFC'),
+        h('p', { class: 'login-claim' }, 'Trajetórias estudantis, sinais precoces e apoio orientado por evidências.')),
+      h('ul', { class: 'login-features' },
+        feature('dashboard', 'Visão do curso', 'Turmas, faixas de risco e quem não voltou no semestre.'),
+        feature('contact', 'Lista de contato', 'Quem procurar primeiro, com os motivos de cada alerta.'),
+        feature('rewind', 'Retrospectiva', 'Quanto a lista teria acertado nos semestres já fechados.')),
+      h('p', { class: 'login-foot' }, 'O alerta indica uma situação de risco no semestre; não é uma decisão sobre o aluno.')),
+    h('main', { class: 'login-main', id: 'main' },
+      h('div', { class: 'login-card' },
+        h('div', { class: 'login-brand' },
+          h('img', { src: '/logo-mark.png', alt: 'ScholarSafe', width: '508', height: '163' }),
+          h('h1', {}, 'Entrar'),
+          h('p', { class: 'muted' }, 'Use o usuário e a senha cadastrados no ScholarSafe.'),
+        ),
+        form,
+        h('p', { class: 'muted small' }, 'Não tem acesso? Solicite uma conta à equipe Educometrika/UFC.'),
       ),
-      form,
-      h('p', { class: 'muted small center' }, 'Não tem acesso? Solicite uma conta à equipe Educometrika/UFC.'),
     ),
   );
 }

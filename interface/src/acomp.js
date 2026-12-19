@@ -1,5 +1,5 @@
 // Peças compartilhadas pelas abas de acompanhamento (visão, lista, retrospectiva).
-import { h, alert, emptyState, linkButton, fmtInt, fmtPct } from './ui.js';
+import { h, icon, alert, emptyState, linkButton, fmtInt, fmtPct } from './ui.js';
 import { BANDS, patternLabel, PATTERNS } from './analytics.js';
 
 /** Estado sem dados: sem curso importado, ou backend sem a rota de trajetórias. */
@@ -48,9 +48,13 @@ export function outcomeTag(o) {
   return h('span', { class: `outcome outcome-${o}` }, OUTCOME_LABEL[o]);
 }
 
-/** Bloco de indicador com borda colorida à esquerda (o tom marca o papel, nunca sozinho). */
+// Ícone de cada tom de indicador (reforça o papel; o rótulo em texto continua sendo a fonte do sentido).
+const KPI_ICONS = { neutral: 'users', risk: 'alert', exit: 'userMinus', done: 'graduation', info: 'target' };
+
+/** Cartão de indicador: ícone em bloco tonal, valor, rótulo e dica (o tom nunca carrega sentido sozinho). */
 export function kpi(value, label, { tone = 'neutral', hint, action } = {}) {
   return h('div', { class: `kpi kpi-${tone}` },
+    h('span', { class: 'kpi-icon' }, icon(KPI_ICONS[tone] || 'activity')),
     h('span', { class: 'kpi-value' }, typeof value === 'number' ? fmtInt(value) : value),
     h('span', { class: 'kpi-label' }, label),
     hint && h('span', { class: 'kpi-hint' }, hint),
@@ -64,7 +68,7 @@ export const b = (t) => h('strong', {}, t);
 
 /** Parágrafo-resumo: textos e destaques (b) em sequência; listas aninhadas são achatadas. */
 export function lead(...parts) {
-  return h('p', { class: 'lead' }, parts);
+  return h('div', { class: 'lead' }, icon('info'), h('p', {}, parts));
 }
 
 export function definitionsNote(method = 'base') {

@@ -2,6 +2,9 @@ import { Chart, BarController, BarElement, CategoryScale, LinearScale, Tooltip, 
 import { fmtGrade } from './ui.js';
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
+// Mesma família tipográfica da interface (Manrope, self-hosted).
+Chart.defaults.font.family = "'Manrope Variable', 'Segoe UI', system-ui, sans-serif";
+Chart.defaults.font.size = 12;
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 

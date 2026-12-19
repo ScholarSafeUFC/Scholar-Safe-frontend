@@ -1,6 +1,7 @@
+import '@fontsource-variable/manrope';
 import './styles.css';
 import { api, currentUser, logout, onUnauthorized, ApiError } from './api.js';
-import { h, icon, alert, loading, button, courseMemory, loadCourses, courseShort } from './ui.js';
+import { h, icon, alert, loading, button, courseMemory, loadCourses, courseShort, fmtInt } from './ui.js';
 import { loadCourseData, semesterMemory, scoreMemory, cmfEvents } from './course-data.js';
 
 import * as loginPage from './pages/login.js';
@@ -15,24 +16,25 @@ import * as validacaoPage from './pages/validacao.js';
 import * as importacoesPage from './pages/importacoes.js';
 import * as dadosPage from './pages/dados.js';
 
-// Abas agrupadas pelo uso: acompanhar o curso, investigar com as ferramentas, cuidar dos dados.
-const TABS = [
+// Menu lateral agrupado pelo uso: acompanhar o curso, investigar com as ferramentas, cuidar dos dados.
+const NAV = [
   { group: 'Acompanhamento', items: [
-    { path: '/', label: 'Visão do curso' },
-    { path: '/lista', label: 'Lista de contato', badge: true },
-    { path: '/retrospectiva', label: 'Retrospectiva' },
+    { path: '/', label: 'Visão do curso', icon: 'dashboard' },
+    { path: '/lista', label: 'Lista de contato', icon: 'contact', badge: true },
+    { path: '/retrospectiva', label: 'Retrospectiva', icon: 'rewind' },
   ] },
   { group: 'Ferramentas', items: [
-    { path: '/historico', label: 'Histórico de notas' },
-    { path: '/simulacao', label: 'Simular aluno' },
-    { path: '/validacao', label: 'Validar modelo' },
+    { path: '/historico', label: 'Histórico de notas', icon: 'history' },
+    { path: '/simulacao', label: 'Simular aluno', icon: 'simulate' },
+    { path: '/validacao', label: 'Validar modelo', icon: 'validate' },
   ] },
-  { group: 'Dados', end: true, items: [
+  { group: 'Dados', items: [
     { path: '/importacoes', label: 'Importar', icon: 'upload' },
-    { path: '/dados', label: 'Tabelas', icon: 'table' },
+    { path: '/dados', label: 'Tabelas (ETL)', icon: 'table' },
     { path: '/modelos', label: 'Modelos', icon: 'model' },
   ] },
 ];
+const groupOf = (path) => NAV.find((g) => g.items.some((it) => it.path === path))?.group || '';
 
 // scope: 'semester' = precisa do curso e das trajetórias; 'course' = precisa do curso.
 const ROUTES = [
@@ -42,7 +44,7 @@ const ROUTES = [
   { pattern: /^\/historico$/, page: historicoPage, title: 'Histórico de notas', scope: 'course' },
   { pattern: /^\/simulacao$/, page: simulacaoPage, title: 'Simular aluno', scope: 'course' },
   { pattern: /^\/validacao$/, page: validacaoPage, title: 'Validar modelo' },
-  { pattern: /^\/modelos$/, page: modelosPage, title: 'Modelos' },
+  { pattern: /^\/modelos$/, page: modelosPage, title: 'Modelos preditivos' },
   { pattern: /^\/modelos\/novo$/, page: modeloFormPage, title: 'Novo modelo', nav: '/modelos' },
   { pattern: /^\/modelos\/(\d+)$/, page: modeloFormPage, title: 'Editar modelo', nav: '/modelos', params: ['id'] },
   { pattern: /^\/importacoes$/, page: importacoesPage, title: 'Importar histórico' },
@@ -88,47 +90,116 @@ function renderShell() {
   };
   updateThemeButton();
 
-  const courseSel = h('select', { id: 'hdr-course', class: 'select-sm' });
-  const semSel = h('select', { id: 'hdr-sem', class: 'select-sm' });
+  themeBtn.classList.add('bordered', 'theme-btn');
+
+  // Seletores globais (valem para todas as telas): rótulo e select na mesma pílula.
+  const courseSel = h('select', { id: 'hdr-course' });
+  const semSel = h('select', { id: 'hdr-sem' });
   courseSel.addEventListener('change', () => { courseMemory.set(courseSel.value); semesterMemory.set(''); route(); });
   semSel.addEventListener('change', () => { semesterMemory.set(semSel.value); route(); });
-  const courseCtl = h('div', { class: 'hdr-ctl' }, h('label', { for: 'hdr-course' }, 'Curso'), courseSel);
-  const semCtl = h('div', { class: 'hdr-ctl' }, h('label', { for: 'hdr-sem' }, 'Semestre fechado'), semSel);
-  const scoreSel = h('select', { id: 'hdr-score', class: 'select-sm', title: 'Como o escore de risco é calculado' });
+  const courseCtl = h('div', { class: 'picker' }, h('label', { for: 'hdr-course' }, 'Curso'), courseSel);
+  const semCtl = h('div', { class: 'picker' }, h('label', { for: 'hdr-sem' }, 'Semestre'), semSel);
+  const scoreSel = h('select', { id: 'hdr-score', title: 'Como o escore de risco é calculado' });
   scoreSel.addEventListener('change', () => { scoreMemory.set(scoreSel.value); route(); });
-  const scoreCtl = h('div', { class: 'hdr-ctl' }, h('label', { for: 'hdr-score' }, 'Escore'), scoreSel);
+  const scoreCtl = h('div', { class: 'picker' }, h('label', { for: 'hdr-score' }, 'Escore'), scoreSel);
 
-  const userName = h('span', { class: 'user-name' });
-  const logoutBtn = button('Sair', { variant: 'ghost', size: 'sm', iconName: 'logout', onClick: doLogout });
+  // ---- Sidebar
+  const badge = h('span', { class: 'sb-badge', hidden: true });
+  const nav = h('nav', { class: 'sb-nav', 'aria-label': 'Principal' },
+    NAV.map((g, gi) => h('div', { class: 'sb-group' },
+      h('p', { class: 'sb-group-title', id: `sb-g${gi}` }, g.group),
+      h('ul', { 'aria-labelledby': `sb-g${gi}` }, g.items.map((it) => h('li', {},
+        h('a', { href: `#${it.path}`, class: 'sb-link', dataset: { path: it.path } },
+          icon(it.icon), h('span', {}, it.label), it.badge && badge)))))));
 
-  const title = h('p', { class: 'hdr-title' });
-  const meta = h('p', { class: 'hdr-meta' });
-  const badge = h('span', { class: 'tab-badge', hidden: true });
+  const avatar = h('span', { class: 'avatar', 'aria-hidden': 'true' });
+  const userName = h('strong', {});
+  const logoutBtn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Sair', title: 'Sair', onClick: doLogout }, icon('logout'));
+  const closeBtn = h('button', { type: 'button', class: 'icon-btn sb-close', 'aria-label': 'Fechar menu', onClick: () => setMenu(false, true) }, icon('close'));
 
-  const tabs = h('nav', { class: 'tabs', 'aria-label': 'Principal' },
-    TABS.map((g) => h('div', { class: `tab-group${g.end ? ' tab-group-end' : ''}` },
-      h('span', { class: 'tab-group-title' }, g.group),
-      h('ul', {}, g.items.map((it) => h('li', {},
-        h('a', { href: `#${it.path}`, class: 'tab', dataset: { path: it.path } },
-          it.icon && icon(it.icon), h('span', {}, it.label), it.badge && badge)))))));
+  const sidebar = h('aside', { id: 'sidebar', class: 'sidebar', 'aria-label': 'Menu' },
+    h('div', { class: 'sb-top' },
+      h('a', { href: '#/', class: 'sb-brand', 'aria-label': 'ScholarSafe: visão do curso' },
+        h('img', { src: '/logo-mark.png', alt: '', width: '508', height: '163' })),
+      closeBtn),
+    nav,
+    h('div', { class: 'sb-footer' },
+      h('div', { class: 'user-card' }, avatar,
+        h('div', {}, userName, h('small', {}, 'Educometrika/UFC')),
+        logoutBtn)));
+  const scrim = h('button', { type: 'button', class: 'sb-scrim', hidden: true, tabindex: '-1', 'aria-hidden': 'true', onClick: () => setMenu(false, true) });
 
-  const header = h('header', { class: 'app-header' },
-    h('div', { class: 'hdr-top' },
-      h('div', { class: 'hdr-id' },
-        h('a', { href: '#/', class: 'hdr-logo', 'aria-label': 'ScholarSafe: visão do curso' }, h('img', { src: '/logo.jpg', alt: '', width: '48', height: '26' })),
-        h('div', { class: 'min-w-0' },
-          h('p', { class: 'eyebrow' }, 'Acompanhamento de permanência · ScholarSafe'),
-          title, meta)),
-      h('div', { class: 'hdr-controls' }, courseCtl, semCtl, scoreCtl,
-        h('div', { class: 'hdr-user' }, themeBtn, userName, logoutBtn))),
-    tabs);
+  // ---- Topbar
+  const menuBtn = h('button', { type: 'button', class: 'icon-btn menu-btn', 'aria-label': 'Abrir menu', 'aria-controls': 'sidebar', 'aria-expanded': 'false', onClick: () => setMenu(true) }, icon('menu'));
+  const title = h('p', { class: 'tb-title' });
+  const sub = h('p', { class: 'tb-sub' });
+  const topbar = h('header', { class: 'topbar' },
+    h('div', { class: 'tb-id' }, menuBtn, h('div', { class: 'min-w-0' }, title, sub)),
+    h('div', { class: 'tb-actions' }, courseCtl, semCtl, scoreCtl),
+    themeBtn);
+
+  // Faixa de contexto: semestre em análise, base de dados e escore em uso.
+  const briefing = h('div', { class: 'briefing', hidden: true });
 
   const main = h('main', { id: 'main', class: 'content', tabindex: '-1' });
+
+  // A altura da topbar varia (quebra de linha em telas médias): o painel fixo do aluno usa esse valor.
+  const ro = new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--topbar-h', `${Math.round(topbar.getBoundingClientRect().height)}px`);
+  });
+  ro.observe(topbar);
+
   shell = {
-    root: h('div', { class: 'layout' }, header, main),
-    main, userName, title, meta, badge, courseSel, semSel, courseCtl, semCtl, scoreSel, scoreCtl, updateThemeButton,
+    root: h('div', { class: 'app-shell' }, sidebar, scrim, h('div', { class: 'main-col' }, topbar, briefing, main)),
+    main, sidebar, scrim, menuBtn, nav, userName, avatar, title, sub, briefing, badge,
+    courseSel, semSel, courseCtl, semCtl, scoreSel, scoreCtl, updateThemeButton,
+    dispose: () => ro.disconnect(),
   };
   return shell;
+}
+
+// ---------------------------------------------------------------- Menu (gaveta em telas estreitas)
+
+function setMenu(open, restoreFocus = false) {
+  if (!shell) return;
+  shell.sidebar.classList.toggle('open', open);
+  shell.scrim.hidden = !open;
+  shell.menuBtn.setAttribute('aria-expanded', String(open));
+  document.body.classList.toggle('menu-open', open);
+  if (open) {
+    (shell.nav.querySelector('.sb-link.active') || shell.nav.querySelector('.sb-link'))?.focus();
+  } else if (restoreFocus) {
+    shell.menuBtn.focus();
+  }
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && shell?.sidebar.classList.contains('open')) setMenu(false, true);
+});
+// Ao voltar para tela larga, a gaveta não pode ficar "aberta" escondendo o scroll da página.
+matchMedia('(min-width: 1024px)').addEventListener('change', (e) => { if (e.matches) setMenu(false); });
+
+const initials = (name) => (name || '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(/\s+/)
+  .map((p) => p[0]).join('').slice(0, 2).toUpperCase() || '?';
+
+/** Faixa de contexto das abas de acompanhamento (atualizada também quando o CMF avança). */
+function renderBriefing(entry, sem, method) {
+  const m = entry.model;
+  const isCurrent = sem === m.lastSem;
+  const c = entry.cmf;
+  const scoreText = method === 'cmf' ? 'Escore: histórico + CMF' : 'Escore: histórico do curso';
+  const cmfChip = m.hasCmf || c.status === 'ready' ? null
+    : c.status === 'running' || c.status === 'idle'
+      ? h('span', { class: 'status-chip busy' }, c.total ? `CMF calculando ${c.done}/${c.total}` : 'CMF calculando…')
+      : c.status === 'error' ? h('span', { class: 'status-chip' }, 'CMF falhou')
+        : null;
+  shell.briefing.replaceChildren(
+    h('span', { class: 'brief-main' },
+      h('span', { class: `live-dot${isCurrent ? '' : ' closed'}`, 'aria-hidden': 'true' }),
+      'Semestre em análise ', h('strong', {}, sem),
+      isCurrent ? ' (atual)' : ' (fechado: desfecho conhecido)',
+      ` · ${fmtInt(m.students.length)} alunos com notas · dados de ${m.semesters[0]} a ${m.lastSem} · aprovou = nota ≥ 5`),
+    h('span', { class: 'brief-side' }, h('span', { class: 'status-chip' }, scoreText), cmfChip));
+  shell.briefing.hidden = false;
 }
 
 /** Opções do seletor de escore; "Histórico + CMF" só fica disponível com as previsões prontas. */
@@ -151,16 +222,21 @@ function fillScoreSelect(entry, method) {
 // O CMF termina em segundo plano: atualiza o seletor e, se o escore com CMF já estava
 // escolhido (ou na Retrospectiva, que compara os escores), redesenha a tela.
 let currentEntry = null;
+let currentSem = '';
 cmfEvents.addEventListener('change', (e) => {
   if (!shell || !currentEntry || e.detail.courseId !== currentEntry.courseId) return;
   const wantCmf = scoreMemory.get() === 'cmf';
-  fillScoreSelect(currentEntry, wantCmf && currentEntry.model.hasCmf ? 'cmf' : 'base');
+  const method = wantCmf && currentEntry.model.hasCmf ? 'cmf' : 'base';
+  fillScoreSelect(currentEntry, method);
   if (e.detail.cmf.status === 'ready' && (wantCmf || currentPath() === '/retrospectiva')) route();
-  else document.dispatchEvent(new CustomEvent('cmfprogress', { detail: e.detail }));
+  else {
+    if (currentSem) renderBriefing(currentEntry, currentSem, method);
+    document.dispatchEvent(new CustomEvent('cmfprogress', { detail: e.detail }));
+  }
 });
 
 function setActiveTab(path) {
-  document.querySelectorAll('.tab[data-path]').forEach((a) => {
+  document.querySelectorAll('.sb-link[data-path]').forEach((a) => {
     const active = a.dataset.path === path;
     a.classList.toggle('active', active);
     if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -215,7 +291,9 @@ async function route() {
   if (state.cleanup) { try { state.cleanup(); } catch { /* ignora */ } state.cleanup = null; }
 
   if (path === '/login') {
+    shell?.dispose();
     shell = null;
+    document.body.classList.remove('menu-open');
     document.title = 'Entrar · ScholarSafe';
     app.replaceChildren(await loginPage.render({ navigate, setUser }));
     return;
@@ -238,12 +316,26 @@ async function route() {
     return;
   }
 
-  if (!shell || !app.contains(shell.root)) app.replaceChildren(renderShell().root);
-  shell.userName.textContent = user.username || '';
+  if (!shell || !app.contains(shell.root)) {
+    shell?.dispose();
+    app.replaceChildren(renderShell().root);
+  }
+  shell.userName.textContent = user.username || 'Usuário';
+  shell.avatar.textContent = initials(user.username);
+  setMenu(false); // navegar pela gaveta a fecha; o foco vai para o título da nova tela
 
   const match = ROUTES.map((r) => ({ r, m: path.match(r.pattern) })).find((x) => x.m);
   if (!match) {
-    shell.main.replaceChildren(alert('warning', 'Página não encontrada', h('a', { href: '#/' }, 'Voltar à visão do curso')));
+    setActiveTab('');
+    shell.title.textContent = 'Página não encontrada';
+    shell.sub.textContent = 'ScholarSafe · Educometrika/UFC';
+    shell.briefing.hidden = true;
+    [shell.courseCtl, shell.semCtl, shell.scoreCtl].forEach((c) => { c.hidden = true; });
+    document.title = 'Página não encontrada · ScholarSafe';
+    shell.main.replaceChildren(h('div', { class: 'page' },
+      h('h1', { class: 'sr-only', tabindex: '-1' }, 'Página não encontrada'),
+      alert('warning', 'Página não encontrada', h('a', { href: '#/' }, 'Voltar à visão do curso'))));
+    shell.main.querySelector('h1').focus({ preventScroll: true });
     return;
   }
   const { r, m } = match;
@@ -267,11 +359,14 @@ async function route() {
   shell.semCtl.hidden = true;
   shell.scoreCtl.hidden = true;
   shell.badge.hidden = true;
+  shell.briefing.hidden = true;
   currentEntry = null;
-  shell.title.replaceChildren(r.scope && course
-    ? h('span', {}, h('span', { class: 'hdr-course' }, courseShort(course)), h('span', { class: 'hdr-sub' }, ` · ${r.title.toLowerCase()}`))
-    : h('span', { class: 'hdr-course' }, r.title));
-  shell.meta.textContent = course && r.scope ? `curso ${course.code} · ${course.name}` : 'ScholarSafe · Educometrika/UFC';
+  currentSem = '';
+  // Título visível na topbar; o <h1> de cada tela fica para leitores de tela.
+  shell.title.textContent = r.title;
+  shell.sub.textContent = course && r.scope
+    ? `${courseShort(course)} · curso ${course.code}`
+    : `${groupOf(r.nav || path) || 'ScholarSafe'} · Educometrika/UFC`;
 
   // Abas de acompanhamento: carregam as trajetórias e definem o semestre.
   let data = null; let dataError = null; let sem = ''; let method = 'base';
@@ -293,12 +388,11 @@ async function route() {
       fillScoreSelect(data, method);
       shell.scoreCtl.hidden = false;
       const a = data.analysis(sem, method);
-      shell.badge.textContent = String(a.alertCount);
+      shell.badge.replaceChildren(String(a.alertCount), h('span', { class: 'sr-only' }, ' alunos na faixa de risco alto'));
       shell.badge.hidden = !a.alertCount;
-      shell.badge.setAttribute('aria-label', `${a.alertCount} alunos na faixa de risco alto`);
-      shell.title.replaceChildren(h('span', { class: 'hdr-course' }, courseShort(course)), h('span', { class: 'hdr-sub' }, ` · semestre ${sem}`));
-      const m = data.model;
-      shell.meta.textContent = `curso ${course.code} · ${m.students.length} alunos com notas · ${m.semesters[0]} a ${m.lastSem} · aprovou = nota ≥ 5 · escore: ${method === 'cmf' ? 'taxas históricas do curso + previsão do CMF' : 'taxas históricas do próprio curso'}`;
+      shell.sub.textContent = `${courseShort(course)} · curso ${course.code} · semestre ${sem}`;
+      currentSem = sem;
+      renderBriefing(data, sem, method);
     }
   }
 

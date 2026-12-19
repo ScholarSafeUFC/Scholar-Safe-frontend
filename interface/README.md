@@ -3,11 +3,14 @@
 Interface web do **ScholarSafe** (prevenção de evasão acadêmica – Educometrika/UFC).
 Ela fica separada do [ScholarSafe-Backend](https://github.com/ScholarSafeUFC/ScholarSafe-Backend) e conversa com ele só pela API REST.
 
-- **Stack:** Vite + JavaScript puro (sem framework) + Chart.js. Build estático de cerca de 75 KB gzip.
-- **Acompanhamento** (abas principais): Visão do curso · Lista de contato · Retrospectiva.
+- **Stack:** Vite + JavaScript puro (sem framework) + Chart.js + fonte Manrope (self-hosted via `@fontsource-variable/manrope`, sem chamadas ao Google Fonts).
+- **Layout:** menu lateral escuro agrupado (vira gaveta abaixo de 1024 px), barra superior com o título da tela e os seletores globais, e uma faixa de contexto com o semestre em análise.
+- **Acompanhamento:** Visão do curso · Lista de contato · Retrospectiva.
 - **Ferramentas:** Histórico de notas · Simular aluno · Validar modelo. **Dados:** Importar · Tabelas (ETL) · Modelos.
 
-O curso e o semestre são escolhidos no cabeçalho e valem para todas as abas.
+O curso, o semestre e o escore são escolhidos na barra superior e valem para todas as telas.
+
+A identidade visual (paleta azul-marinho/teal, cartões de indicador com ícone, "Alertas para análise", "Padrões entre os alertados") segue a proposta feita no Lovable. Os blocos usam só dados reais calculados das notas, e os textos foram ajustados para manter o contraste WCAG AA e a fonte mínima de 12 px.
 
 ## Como rodar (desenvolvimento)
 
@@ -29,7 +32,7 @@ Para criar o usuário inicial, rode no backend: `python create_admin.py`. Ele cr
 ## Produção (Docker)
 
 ```bash
-# com ScholarSafe-Backend clonado ao lado deste repositório (../../ScholarSafe-Backend)
+# com ScholarSafe-Backend clonado ao lado desta pasta
 docker compose up --build   # interface em http://localhost:8080
 ```
 
@@ -116,7 +119,7 @@ Elas seguem as heurísticas de Nielsen e o WCAG 2.1 AA.
 
 ```
 src/
-  main.js          cabeçalho (curso/semestre), abas, roteador (hash), sessão, tema
+  main.js          menu lateral, barra superior (curso/semestre/escore), faixa de contexto, roteador (hash), sessão, tema
   analytics.js     indicadores de permanência (sem DOM): padrões, saídas, escore, retrospectiva
   course-data.js   cache das trajetórias por curso, semestre escolhido, contatos marcados
   acomp.js         peças das abas de acompanhamento (indicadores, selos, avisos)
