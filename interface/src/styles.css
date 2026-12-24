@@ -979,3 +979,61 @@ select:disabled { opacity: .6; }
   .grade-dot, .mini-bar, .risk-meter span, .seg, .sw, .rate-fill, .hbar-fill, .live-dot { forced-color-adjust: none; }
   .sb-link.active { outline: 2px solid; }
 }
+
+/* ---------------------------------------------------------------- Revisão de usabilidade (Nielsen) */
+
+/* Detalhes técnicos recolhidos: a mensagem em linguagem simples vem primeiro (heurísticas 2 e 9). */
+.tech-details { margin-top: 8px; font-size: .857rem; color: var(--text-secondary); }
+.tech-details summary { cursor: pointer; width: fit-content; font-weight: 700; color: var(--text-muted); padding: 2px 0; }
+.tech-details summary:hover { color: var(--text); }
+.tech-details[open] summary { margin-bottom: 4px; }
+.tech-body { border-left: 3px solid var(--border); padding: 2px 0 2px 10px; overflow-wrap: anywhere; }
+.tech-body p { margin: 0 0 4px; }
+.alert .tech-details { color: inherit; }
+
+/* Escolha do CMF ainda não aplicada ao escore (visibilidade do estado do sistema). */
+.cmf-pending { margin: 0; color: var(--warning); font-weight: 650; }
+.cmf-pending:empty { display: none; }
+
+/* Campo de arquivo nativo com o mesmo visual dos botões secundários (consistência). */
+input[type="file"] { font: inherit; font-size: .857rem; color: var(--text-secondary); width: 350px; max-width: 100%; }
+.file-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.file-row select { width: auto; flex: 0 1 320px; min-width: 0; }
+input[type="file"]::file-selector-button {
+  font: inherit; font-weight: 700; font-size: .857rem; margin-right: 10px; min-height: 34px; padding: 5px 12px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); cursor: pointer;
+  transition: background-color .15s, border-color .15s;
+}
+input[type="file"]::file-selector-button:hover { background: var(--surface-2); border-color: var(--primary); }
+input[type="file"]:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+
+/* Ajuda no rodapé do menu e teclas de atalho. */
+.sb-help { margin-bottom: 8px; }
+.sb-help kbd { margin-left: auto; }
+kbd {
+  display: inline-block; min-width: 1.6em; padding: 0 6px; border-radius: 4px; text-align: center;
+  font-family: var(--mono); font-size: .786rem; font-weight: 700; line-height: 1.6;
+  border: 1px solid var(--border-strong); border-bottom-width: 2px; background: var(--surface); color: var(--text);
+}
+.sidebar kbd { background: transparent; color: var(--sidebar-muted); border-color: color-mix(in srgb, var(--sidebar-text) 30%, transparent); }
+
+/* Tela de ajuda. */
+.help-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.help-steps li { display: flex; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.help-step-n {
+  flex: none; width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center;
+  font-weight: 800; background: var(--accent); color: var(--accent-text);
+}
+.help-steps h3 { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; font-size: 1rem; }
+.help-steps h3 .icon { width: 17px; height: 17px; color: var(--primary); }
+.help-steps p { margin: 0 0 8px; color: var(--text-secondary); font-size: .893rem; }
+.glossary { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 10px 24px; margin: 0; }
+.glossary dt { font-weight: 750; }
+.glossary dd { margin: 0; color: var(--text-secondary); }
+.glossary dd ul { margin: 0; padding-left: 18px; }
+.glossary.keys { grid-template-columns: max-content 1fr; align-items: center; }
+.help-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--text-secondary); }
+@media (max-width: 640px) {
+  .glossary { grid-template-columns: 1fr; gap: 4px; }
+  .glossary dd { margin-bottom: 10px; }
+}

@@ -1,44 +1,57 @@
-// CMF do backend (cmf_model.coupled_matrix_completion_bcd3, via cmf_passo2.py):
-// configuração do modelo e do cenário de contexto, treino com gravação dos fatores,
-// previsão de um aluno por semestre do curso e análise de uma turma.
-import { api, CMF_SCENARIOS } from '../api.js';
+// Previsão de notas pelo CMF do backend (cmf_model.coupled_matrix_completion_bcd3, via
+// cmf_passo2.py): configuração do modelo e dos dados de ingresso, treino com gravação dos
+// fatores, previsão de um aluno por semestre do curso e análise de uma turma.
+// A tela fala com gestores: termos do modelo (fatores X e H, hiperparâmetros, Cod_Pessoa,
+// códigos de cenário) ficam em "Detalhes técnicos".
+import { api, CMF_SCENARIOS, scenarioLabel } from '../api.js';
 import { gradeBarChart } from '../charts.js';
 import { cmfConfig } from '../course-data.js';
 import {
   h, pageHeader, card, field, select, button, alert, emptyState, linkButton, runLongTask, toast,
-  confirmDialog, gradeBadge, fmtGrade, fmtInt, courseShort, setChildren
+  confirmDialog, gradeBadge, fmtGrade, fmtInt, courseShort, setChildren, techDetails, loading
 } from '../ui.js';
 
 const FACTORS_MISSING = /Fatores latentes não encontrados/i;
-const trainHint = (err) => (FACTORS_MISSING.test(err.message)
-  ? 'Treine e grave os fatores deste curso no quadro "Treinar e gravar fatores" acima.'
-  : null);
 
-export async function render({ course, onCleanup }) {
-  const header = pageHeader('CMF',
-    'Modelo de completação de matrizes acoplada (notas + contexto do aluno) do backend: treine, preveja um aluno e analise uma turma.');
+export async function render({ course, query = {}, onCleanup }) {
+  const header = pageHeader('Previsão de notas (CMF)',
+    'Estima as notas de cada aluno nas disciplinas de um semestre do curso, a partir das notas já lançadas e dos dados de ingresso (ENEM, cota). Use para antecipar as disciplinas que pedem atenção de um aluno ou de uma turma.');
   if (!course) {
     return h('div', { class: 'page' }, header,
-      emptyState('Nenhum curso com histórico', 'O CMF é treinado com as notas do curso. Importe um histórico primeiro.',
+      emptyState('Nenhum curso com histórico', 'A previsão aprende com as notas do curso. Importe um histórico primeiro.',
         linkButton('Importar histórico', '#/importacoes', { variant: 'primary', iconName: 'upload' })));
   }
   const courseName = `${course.code} · ${courseShort(course)}`;
   let chart = null;
   onCleanup(() => chart?.destroy());
 
-  // ---------------------------------------------------------------- Configuração
+  // Erro de "fatores não gravados": diz o que fazer e leva ao botão de treino (passo 2).
+  let trainBtn;
+  const trainHint = (err) => (FACTORS_MISSING.test(err.message)
+    ? h('div', { class: 'stack', style: 'gap:8px' },
+      h('p', {}, 'Este curso ainda não tem um modelo treinado com a configuração atual. Treine no passo 2, acima.'),
+      button('Ir para o passo 2', { variant: 'secondary', size: 'sm', onClick: () => { trainBtn.scrollIntoView({ block: 'center' }); trainBtn.focus({ preventScroll: true }); } }))
+    : null);
+  const failure = (title, err) => alert('error', title, [
+    trainHint(err) || h('p', {}, err.message),
+    trainHint(err) ? techDetails(h('p', {}, err.message)) : null]);
+
+  // ---------------------------------------------------------------- Passo 1: configuração
   const cfg = cmfConfig.get();
   const modelSel = select([], {});
   const scenarioSel = select(CMF_SCENARIOS, { value: cfg.scenario });
-  const hpBox = h('div', { class: 'muted small' });
+  const hpBox = h('p', {});
   let modelList = [];
-  const modelHint = (m) => {
-    if (!m) return 'Nenhum modelo cadastrado com esse número.';
-    const hp = (m.hyperparameters || []).map((p) => `${p.name}=${p.default_value}`).join(' · ');
-    return hp ? `Hiperparâmetros: ${hp}` : 'Modelo sem hiperparâmetros: o backend usa F=8, lambd=0,5, lr=0,001, max_iter=100.';
+  const modelName = (id) => {
+    const m = modelList.find((x) => String(x.id) === String(id));
+    return m ? m.name : `modelo nº ${id}`;
   };
-  const showHp = () => { hpBox.textContent = modelHint(modelList.find((m) => String(m.id) === modelSel.value)); };
-  modelSel.addEventListener('change', showHp);
+  const showHp = () => {
+    const m = modelList.find((x) => String(x.id) === modelSel.value);
+    const hp = (m?.hyperparameters || []).map((p) => `${p.name}=${p.default_value}`).join(' · ');
+    hpBox.textContent = !m ? 'Nenhum modelo cadastrado com esse número.'
+      : hp ? `Hiperparâmetros do modelo nº ${m.id}: ${hp}.` : 'Modelo sem hiperparâmetros: o backend usa F=8, lambd=0,5, lr=0,001, max_iter=100.';
+  };
   try {
     modelList = await api.listModels();
   } catch { /* lista indisponível: a tela mostra só o número salvo */ }
@@ -48,61 +61,80 @@ export async function render({ course, onCleanup }) {
   modelSel.value = cfg.modelId;
   showHp();
 
+  // Mostra se a escolha na tela difere da que o escore do acompanhamento usa hoje.
+  const inUse = h('p', { class: 'muted small' });
+  const pending = h('p', { class: 'cmf-pending small', role: 'status' });
   const saveBtn = button('Usar no escore do acompanhamento', { variant: 'secondary', size: 'sm' });
+  const syncState = () => {
+    const saved = cmfConfig.get();
+    inUse.textContent = `O escore "Histórico + CMF" usa hoje: ${modelName(saved.modelId)}, dados de ingresso ${scenarioLabel(saved.scenario)}.`;
+    const differs = saved.modelId !== modelSel.value || saved.scenario !== scenarioSel.value;
+    pending.textContent = differs ? 'A escolha acima ainda não está no escore do acompanhamento. O treino do passo 2 já usa esta escolha.' : '';
+    saveBtn.disabled = !differs;
+  };
+  const scenarioCode = h('code', {}, scenarioSel.value);
+  modelSel.addEventListener('change', () => { showHp(); syncState(); });
+  scenarioSel.addEventListener('change', () => { scenarioCode.textContent = scenarioSel.value; syncState(); });
   saveBtn.addEventListener('click', () => {
     cmfConfig.set({ modelId: modelSel.value, scenario: scenarioSel.value });
-    const desc = configCard.querySelector('.card-head .muted');
-    if (desc) desc.textContent = `Escore do acompanhamento hoje: modelo nº ${modelSel.value}, cenário ${scenarioSel.value}.`;
+    syncState();
     toast('O escore "Histórico + CMF" será recalculado com esta configuração.');
   });
-  const configCard = card('Configuração', h('div', { class: 'stack' },
+  syncState();
+
+  const configCard = card('Escolher o modelo', h('div', { class: 'stack' },
     h('div', { class: 'grid-2' },
-      field({ label: 'Modelo (hiperparâmetros)', id: 'cmf-model', input: modelSel }),
-      field({ label: 'Cenário de contexto do aluno', id: 'cmf-scenario', input: scenarioSel,
-        hint: 'Atributos de ALUNOS e ENEM acoplados às notas. Alunos sem contexto entram só com as notas.' })),
-    hpBox,
-    h('p', { class: 'muted small' },
-      'O treino abaixo usa esta configuração. Para o escore "Histórico + CMF" das abas de acompanhamento usar a mesma, clique no botão ao lado. ',
-      'Se o treino divergir, reduza lr ou F no cadastro do modelo (tela Modelos).'),
-    h('div', { class: 'form-actions' }, saveBtn)), {
-    id: 'cmf-config', description: `Escore do acompanhamento hoje: modelo nº ${cfg.modelId}, cenário ${cfg.scenario}.`,
+      field({ label: 'Modelo', id: 'cmf-model', input: modelSel, hint: 'Os modelos são cadastrados na tela Modelos.' }),
+      field({ label: 'Dados de ingresso considerados', id: 'cmf-scenario', input: scenarioSel,
+        hint: 'Além das notas, o que o modelo usa do perfil do aluno. Quem não tem esses dados entra só com as notas.' })),
+    inUse, pending,
+    h('div', { class: 'form-actions' }, saveBtn),
+    techDetails(hpBox,
+      h('p', {}, 'Cenário em código: ', scenarioCode, ' (atributos de ALUNOS e ENEM acoplados às notas). ',
+        'Se o treino divergir, reduza lr ou F no cadastro do modelo (tela Modelos).'))), {
+    id: 'cmf-config', eyebrow: 'Passo 1 · configuração',
+    description: 'Vale para o treino abaixo e, se você aplicar, para o escore "Histórico + CMF" das telas de acompanhamento.',
   });
 
-  // ---------------------------------------------------------------- Treino
+  // ---------------------------------------------------------------- Passo 2: treino
   const trainResult = h('div', { 'aria-live': 'polite' });
-  const trainBtn = button('Treinar e gravar fatores', { variant: 'primary', iconName: 'model' });
+  trainBtn = button('Treinar o modelo deste curso', { variant: 'primary', iconName: 'model' });
   trainBtn.addEventListener('click', async () => {
     const ok = await confirmDialog({
-      title: 'Treinar o CMF deste curso?',
+      title: 'Treinar o modelo deste curso?',
       message: [
-        h('p', {}, 'Os fatores de alunos e disciplinas de ', h('strong', {}, courseName),
-          ' serão recalculados e substituirão os gravados. A previsão e a análise abaixo passam a usá-los.'),
-        h('p', {}, 'Se o treino não convergir, nada é gravado e os fatores atuais são mantidos.'),
+        h('p', {}, 'O modelo de ', h('strong', {}, courseName), ' será recalculado com ', h('strong', {}, modelName(modelSel.value)),
+          ` e dados de ingresso ${scenarioLabel(scenarioSel.value)}. O resultado substitui o treino anterior e passa a valer para as previsões desta tela.`),
+        h('p', {}, 'Se o treino não der certo, nada muda: o treino anterior é mantido.'),
       ],
       confirmLabel: 'Treinar',
     });
     if (!ok) return;
     trainBtn.disabled = true;
     try {
-      const data = await runLongTask(trainResult, { label: 'Treinando o CMF…', hint: 'Leva alguns segundos por curso.' },
+      const data = await runLongTask(trainResult, { label: 'Treinando o modelo…', hint: 'Leva alguns segundos por curso.' },
         (signal) => api.cmfTrain(course.id, { modelId: modelSel.value, scenario: scenarioSel.value }, signal));
       if (!data) return;
-      setChildren(trainResult, alert('success', 'Fatores gravados', h('ul', {},
-        h('li', {}, `${fmtInt(data.students_persisted)} alunos e ${fmtInt(data.disciplines_persisted)} disciplinas`),
-        h('li', {}, `${data.latent_dim_k} fatores latentes (F), modelo nº ${data.model_id}, cenário ${data.scenario}`))));
-      toast('CMF treinado.');
+      setChildren(trainResult, alert('success', 'Modelo treinado', [
+        h('p', {}, `Aprendeu com ${fmtInt(data.students_persisted)} alunos e ${fmtInt(data.disciplines_persisted)} disciplinas. Já pode prever notas abaixo.`),
+        techDetails(h('p', {}, `${data.latent_dim_k} fatores latentes (F), modelo nº ${data.model_id}, cenário ${data.scenario}.`))]));
+      toast('Modelo treinado.');
     } catch (err) {
-      setChildren(trainResult, alert('error', 'O treino falhou', err.message));
+      setChildren(trainResult, alert('error', 'O treino não deu certo', [
+        h('p', {}, 'O treino anterior foi mantido. Confira se o curso tem matriz curricular e o censo de alunos importados (tela Importar dados) ou tente outro modelo no passo 1.'),
+        techDetails(h('p', {}, err.message))]));
     } finally {
       trainBtn.disabled = false;
     }
   });
-  const trainCard = card('Treinar e gravar fatores', h('div', { class: 'stack' },
+  const trainCard = card('Treinar o modelo', h('div', { class: 'stack' },
     h('p', { class: 'muted small' }, 'Curso: ', h('strong', {}, courseName), ' (troque no cabeçalho). ',
-      'Usa as notas das disciplinas da matriz curricular e o contexto dos alunos; exige matriz curricular e ALUNOS importados (tela Importar).'),
-    h('div', { class: 'form-actions' }, trainBtn), trainResult), { id: 'cmf-train' });
+      'Treine de novo sempre que importar notas, matriz curricular ou dados de ingresso. Precisa da matriz curricular e do censo de alunos importados.'),
+    h('div', { class: 'form-actions' }, trainBtn), trainResult), {
+    id: 'cmf-train', eyebrow: 'Passo 2 · uma vez por atualização dos dados',
+  });
 
-  // ---------------------------------------------------------------- Filtros do curso
+  // ---------------------------------------------------------------- Semestres do curso
   let filters = { turmas: [], semesters: [], disciplines_by_semester: {} };
   let filtersError = null;
   try {
@@ -110,67 +142,74 @@ export async function render({ course, onCleanup }) {
   } catch (err) {
     filtersError = err;
   }
-  const semOptions = (filters.semesters || []).map((s) => ({ value: String(s), label: `${s}º semestre` }));
+  const semOptions = (filters.semesters || []).map((s) => ({ value: String(s), label: `${s}º semestre do curso` }));
   const noCurriculum = !semOptions.length
     ? alert('warning', 'Curso sem matriz curricular',
-      [h('p', {}, filtersError ? filtersError.message : 'A previsão e a análise seguem os semestres da matriz curricular do curso.'),
+      [h('p', {}, 'A previsão segue os semestres da matriz curricular do curso. Importe a matriz para liberar esta consulta.'),
+        filtersError ? techDetails(h('p', {}, filtersError.message)) : null,
         linkButton('Importar a matriz curricular', '#/importacoes', { variant: 'secondary' })])
     : null;
 
   // ---------------------------------------------------------------- Previsão de um aluno
-  const codInput = h('input', { type: 'text', autocomplete: 'off', inputmode: 'numeric', placeholder: 'ex.: 123456' });
+  const codInput = h('input', { type: 'text', autocomplete: 'off', inputmode: 'numeric', placeholder: 'ex.: 123456', value: query.aluno || '' });
   const targetSel = select(semOptions, { placeholder: 'Escolha o semestre' });
   const optCheck = h('input', { type: 'checkbox', id: 'cmf-opt' });
-  const codField = field({ label: 'Código do aluno (Cod_Pessoa)', id: 'cmf-cod', input: codInput, required: true });
-  const targetField = field({ label: 'Semestre do curso a prever', id: 'cmf-target', input: targetSel, required: true });
-  const predictBtn = button('Prever', { type: 'submit', variant: 'primary', iconName: 'simulate', disabled: !semOptions.length });
-  const predictResult = h('div', { 'aria-live': 'polite' });
+  const codField = field({ label: 'Código do aluno', id: 'cmf-cod', input: codInput, required: true, hint: 'O mesmo código da Lista de contato e do Histórico de notas.' });
+  const targetField = field({ label: 'Semestre do curso a prever', id: 'cmf-target', input: targetSel, required: true, hint: 'Etapa da matriz curricular (1º, 2º…), não o semestre do calendário.' });
+  const predictBtn = button('Prever notas', { type: 'submit', variant: 'primary', iconName: 'simulate', disabled: !semOptions.length });
+  const predictResult = h('div', { class: 'stack', style: 'gap:10px', 'aria-live': 'polite' });
   const predictForm = h('form', { class: 'stack', novalidate: true },
     h('div', { class: 'grid-2' }, codField, targetField),
-    h('label', { class: 'check' }, optCheck, 'Incluir optativas'),
+    h('label', { class: 'check' }, optCheck, 'Incluir disciplinas optativas'),
     h('div', { class: 'form-actions' }, predictBtn), predictResult);
   predictForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const cod = codInput.value.trim();
     codField.setError(cod ? '' : 'Informe o código do aluno.');
-    targetField.setError(targetSel.value ? '' : 'Escolha o semestre.');
+    targetField.setError(targetSel.value ? '' : 'Escolha o semestre do curso.');
     if (!cod) { codInput.focus(); return; }
     if (!targetSel.value) { targetSel.focus(); return; }
     predictBtn.disabled = true;
-    setChildren(predictResult, h('p', { class: 'muted small', role: 'status' }, 'Calculando…'));
+    setChildren(predictResult, loading('Calculando a previsão…'));
     try {
       const data = await api.cmfPredictSemester(course.id, cod, Number(targetSel.value), optCheck.checked);
       const rows = [...data.predictions].sort((a, b) => a.nota_predita - b.nota_predita);
       const avg = rows.reduce((s, r) => s + r.nota_predita, 0) / (rows.length || 1);
+      const below = rows.filter((r) => r.nota_predita < 5).length;
       setChildren(predictResult,
-        h('p', {}, `Aluno ${data.cod_pessoa}, ${data.semestre_alvo}º semestre: média prevista `, h('strong', {}, fmtGrade(avg)),
-          ` em ${rows.length} disciplina(s).`),
+        h('p', {}, `Aluno ${data.cod_pessoa}, ${data.semestre_alvo}º semestre do curso: média prevista `, h('strong', {}, fmtGrade(avg)),
+          ` em ${rows.length} disciplina(s)`, below ? [', ', h('strong', {}, String(below)), ' com nota prevista abaixo de 5.'] : '.'),
+        h('p', { class: 'muted small' }, 'Da menor para a maior nota prevista: as primeiras linhas são as que pedem mais atenção. É uma estimativa, não um resultado.'),
         h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
-          h('caption', { class: 'sr-only' }, 'Notas previstas pelo CMF, da menor para a maior'),
+          h('caption', { class: 'sr-only' }, 'Notas previstas, da menor para a maior'),
           h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Disciplina'), h('th', { scope: 'col' }, 'Optativa'),
             h('th', { scope: 'col', class: 'num' }, 'Nota prevista'))),
           h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, r.disciplina), h('td', {}, r.optativa),
             h('td', { class: 'num' }, gradeBadge(r.nota_predita))))))));
     } catch (err) {
-      setChildren(predictResult, alert('error', 'Não foi possível prever', [h('p', {}, err.message), trainHint(err)]));
+      setChildren(predictResult, failure('Não foi possível prever', err));
     } finally {
       predictBtn.disabled = false;
     }
   });
-  const predictCard = card('Prever um aluno', [noCurriculum, predictForm], {
-    id: 'cmf-predict', description: 'Usa os fatores gravados: X do aluno × H das disciplinas do semestre escolhido.',
+  const predictCard = card('Prever as notas de um aluno', predictForm, {
+    id: 'cmf-predict', eyebrow: 'Consulta',
+    description: 'Nota prevista em cada disciplina do semestre escolhido, com o modelo treinado no passo 2.',
   });
 
   // ---------------------------------------------------------------- Análise da turma
   const turmaSel = select((filters.turmas || []).map((t) => ({ value: t, label: t })), { placeholder: 'Todas as turmas' });
   const upToSel = select(semOptions, { placeholder: 'Todos os semestres' });
   const discSel = select([], { placeholder: 'Todas as disciplinas' });
-  const studentInput = h('input', { type: 'text', autocomplete: 'off', placeholder: 'Cod_Pessoa ou matrícula (opcional)' });
+  const studentInput = h('input', { type: 'text', autocomplete: 'off', placeholder: 'código ou matrícula' });
+  const discField = field({ label: 'Disciplina', id: 'cmf-disc', input: discSel, hint: 'Escolha antes o semestre.' });
   const fillDisciplines = () => {
     discSel.replaceChildren(h('option', { value: '' }, 'Todas as disciplinas'));
     (filters.disciplines_by_semester?.[upToSel.value] || [])
       .forEach((d) => discSel.append(h('option', { value: d.descricao }, d.descricao)));
     discSel.disabled = !upToSel.value;
+    const hint = discField.querySelector('.hint');
+    if (hint) hint.hidden = Boolean(upToSel.value);
   };
   upToSel.addEventListener('change', fillDisciplines);
   fillDisciplines();
@@ -180,14 +219,14 @@ export async function render({ course, onCleanup }) {
     h('div', { class: 'filters' },
       field({ label: 'Turma (semestre de ingresso)', id: 'cmf-turma', input: turmaSel }),
       field({ label: 'Até o semestre do curso', id: 'cmf-upto', input: upToSel, hint: 'A previsão é para o semestre seguinte.' }),
-      field({ label: 'Disciplina', id: 'cmf-disc', input: discSel, hint: 'Escolha antes o semestre.' }),
-      field({ label: 'Aluno', id: 'cmf-student', input: studentInput })),
+      discField,
+      field({ label: 'Aluno (opcional)', id: 'cmf-student', input: studentInput })),
     h('div', { class: 'form-actions' }, analyzeBtn));
   analyzeForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     analyzeBtn.disabled = true;
     chart?.destroy(); chart = null;
-    setChildren(analyzeResult, h('p', { class: 'muted small', role: 'status' }, 'Calculando…'));
+    setChildren(analyzeResult, loading('Analisando a turma…'));
     try {
       const data = await api.cmfReportAnalyze({
         course_id: course.id, turma: turmaSel.value, max_semester: upToSel.value,
@@ -195,7 +234,7 @@ export async function render({ course, onCleanup }) {
       });
       renderAnalysis(data);
     } catch (err) {
-      setChildren(analyzeResult, alert('error', 'Não foi possível analisar', [h('p', {}, err.message), trainHint(err)]));
+      setChildren(analyzeResult, failure('Não foi possível analisar', err));
     } finally {
       analyzeBtn.disabled = false;
     }
@@ -210,22 +249,23 @@ export async function render({ course, onCleanup }) {
     const table = h('details', { class: 'chart-table' }, h('summary', {}, 'Ver os dados do gráfico em tabela'),
       h('table', { class: 'table' },
         h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Semestre'), h('th', { scope: 'col', class: 'num' }, 'Média'))),
-        h('tbody', {}, labels.map((l, i) => h('tr', {}, h('td', {}, l), h('td', { class: 'num' }, fmtGrade(real[i] ?? pred[i])))))));
+        h('tbody', {}, labels.map((l, i) => h('tr', {}, h('td', {}, i === labels.length - 1 && hasPred ? `${l} (prevista)` : l),
+          h('td', { class: 'num' }, fmtGrade(real[i] ?? pred[i])))))));
     setChildren(analyzeResult,
       h('div', { class: 'stats compact' },
-        stat('Alunos', fmtInt(data.students_count)),
-        stat('Fatores latentes', String(data.latent_dim)),
-        stat(hasPred ? data.next_semester_label : 'Semestre seguinte', hasPred ? fmtGrade(data.next_semester_pred) : '—')),
-      hasPred ? null : alert('info', 'Sem previsão para o semestre seguinte', 'Não há disciplinas com fatores gravados no semestre após o último analisado.'),
-      card('Média por semestre do curso', [h('div', { class: 'chart-box' }, canvas), table], {
-        id: 'cmf-chart', description: 'Semestres na ordem da matriz curricular. A última barra é a média prevista pelo CMF (X médio dos alunos × H).',
+        stat('Alunos analisados', fmtInt(data.students_count)),
+        stat(hasPred ? `Média prevista · ${data.next_semester_label}` : 'Semestre seguinte', hasPred ? fmtGrade(data.next_semester_pred) : '—')),
+      hasPred ? null : alert('info', 'Sem previsão para o semestre seguinte', 'O modelo treinado não cobre as disciplinas do semestre após o último analisado. Treine de novo (passo 2) depois de importar a matriz completa.'),
+      card('Média por semestre do curso', [h('div', { class: 'chart-box' }, canvas), table,
+        techDetails(h('p', {}, `${data.latent_dim} fatores latentes. A última barra é X médio dos alunos filtrados × H das disciplinas do semestre seguinte.`))], {
+        id: 'cmf-chart', description: 'Semestres na ordem da matriz curricular. A última barra, em outra cor, é a média que o modelo prevê.',
       }));
     requestAnimationFrame(() => {
       chart = gradeBarChart(canvas, {
         labels,
         series: [
           { label: 'Média real', data: real, color: '--series-1' },
-          ...(hasPred ? [{ label: 'Média prevista pelo CMF', data: pred, color: '--series-2' }] : []),
+          ...(hasPred ? [{ label: 'Média prevista', data: pred, color: '--series-2' }] : []),
         ],
         xTitle: 'Semestre do curso', yTitle: 'Nota média',
       });
@@ -233,10 +273,19 @@ export async function render({ course, onCleanup }) {
   }
 
   const analyzeCard = card('Analisar uma turma', [analyzeForm, analyzeResult], {
-    id: 'cmf-analyze', description: 'Médias reais dos alunos filtrados e a média que o CMF prevê para o semestre seguinte.',
+    id: 'cmf-analyze', eyebrow: 'Consulta',
+    description: 'Médias reais da turma em cada semestre do curso e a média que o modelo prevê para o semestre seguinte.',
   });
 
-  return h('div', { class: 'page' }, header, configCard, trainCard, predictCard, analyzeCard);
+  const page = h('div', { class: 'page' }, header, configCard, trainCard, noCurriculum, predictCard, analyzeCard);
+  // Vindo da Lista de contato (?aluno=): leva direto à previsão desse aluno.
+  if (query.aluno) {
+    requestAnimationFrame(() => {
+      predictCard.scrollIntoView({ block: 'start' });
+      (semOptions.length ? targetSel : codInput).focus({ preventScroll: true });
+    });
+  }
+  return page;
 }
 
 function stat(label, value) {

@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { h, icon, pageHeader, linkButton, alert, emptyState, confirmDialog, toast, button, setChildren } from '../ui.js';
+import { h, icon, pageHeader, linkButton, alert, emptyState, confirmDialog, toast, button, techDetails, setChildren } from '../ui.js';
 
 export async function render() {
   const list = h('div', { class: 'models-grid' });
@@ -13,10 +13,9 @@ export async function render() {
     // GET /api/models ainda não existe no backend original (a lista era montada no template).
     if (err.status === 404 || err.status === 405) {
       return h('div', { class: 'page' }, header,
-        alert('warning', 'A listagem de modelos depende de uma atualização do backend', [
-          h('p', {}, 'O backend atual só exibe os modelos dentro do template HTML; não há a rota GET /api/models. ',
-            'Atualize o ScholarSafe-Backend para a versão com frontend_api.py (veja o README) para listar e editar modelos aqui.'),
-          h('p', {}, 'Enquanto isso, você já pode cadastrar novos modelos.'),
+        alert('warning', 'A lista de modelos ainda não está disponível neste servidor', [
+          h('p', {}, 'Você já pode cadastrar novos modelos. Para listar e editar os existentes, o servidor precisa ser atualizado pela equipe técnica.'),
+          techDetails(h('p', {}, 'Falta a rota GET /api/models. Atualize o ScholarSafe-Backend para a versão com frontend_api.py (veja o README).')),
         ]));
     }
     throw err;

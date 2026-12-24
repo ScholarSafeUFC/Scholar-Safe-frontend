@@ -1,4 +1,5 @@
-import { h, card, select, emptyState, fmtInt, fmtPct, courseShort, setChildren, alert, button } from '../ui.js';
+import { scenarioLabel } from '../api.js';
+import { h, card, select, emptyState, fmtInt, fmtPct, courseShort, setChildren, alert, button, techDetails } from '../ui.js';
 import { stackedCountChart } from '../charts.js';
 import { semIdx, patternTable, METHODS } from '../analytics.js';
 import { dataGate, kpi, lead, b, definitionsNote, patternTag, stageTag, riskBadge, outcomeTag, pctOrDash } from '../acomp.js';
@@ -141,7 +142,9 @@ function compareCard(data, S) {
   if (c.status !== 'ready') {
     let body;
     if (c.status === 'missing') {
-      body = alert('warning', 'O backend não tem a rota do CMF', 'Atualize o ScholarSafe-Backend para a versão com frontend_api.py e cmf_trajectories.py (instruções no README).');
+      body = alert('warning', 'A comparação com o CMF ainda não está disponível neste servidor', [
+        h('p', {}, 'O servidor precisa ser atualizado pela equipe técnica. A retrospectiva do escore histórico continua valendo.'),
+        techDetails(h('p', {}, 'Falta a rota GET /api/courses/{id}/cmf-scores. Atualize o ScholarSafe-Backend para a versão com frontend_api.py e cmf_trajectories.py (instruções no README).'))]);
     } else if (c.status === 'error') {
       body = alert('error', 'O cálculo do CMF falhou', [h('p', {}, c.detail),
         h('div', { class: 'form-actions', style: 'justify-content:flex-start' },
@@ -194,7 +197,7 @@ function compareCard(data, S) {
 
   const meta = data.model.cmfMeta;
   const modelNote = meta?.model_id
-    ? h('p', { class: 'muted small' }, `CMF: modelo nº ${meta.model_id}, cenário ${meta.scenario}, ${meta.hyperparams?.F ?? '?'} fatores; `,
+    ? h('p', { class: 'muted small' }, `CMF: modelo nº ${meta.model_id}, dados de ingresso ${scenarioLabel(meta.scenario)}; `,
       `${fmtPct((meta.students_with_context || 0) / (meta.students || 1), 0)} dos alunos com contexto. `,
       h('a', { href: '#/cmf' }, 'Trocar modelo ou cenário'), '.')
     : null;

@@ -27,7 +27,7 @@ export async function render(ctx) {
   stage.id = 'f-stage';
   const pattern = select(PATTERNS.map((p) => ({ value: p.key, label: p.label })), { placeholder: 'todos' });
   pattern.id = 'f-pattern';
-  const search = h('input', { type: 'search', id: 'f-search', placeholder: 'código do aluno', inputmode: 'numeric', autocomplete: 'off' });
+  const search = h('input', { type: 'search', id: 'f-search', placeholder: 'código do aluno', inputmode: 'numeric', autocomplete: 'off', 'aria-keyshortcuts': '/', dataset: { shortcut: 'search' } });
   const hideDone = h('input', { type: 'checkbox', id: 'f-hide' });
 
   const ctl = (label, id, el) => h('div', { class: 'fctl' }, h('label', { for: id }, label), el);
@@ -180,7 +180,8 @@ export async function render(ctx) {
       h('p', { class: 'muted small' }, `Aprovou = nota ≥ ${APPROVAL}.`),
       h('div', { class: 'panel-actions' },
         h('a', { class: 'btn btn-secondary btn-sm', href: `#/historico?aluno=${encodeURIComponent(s.cod)}` }, icon('history'), h('span', {}, 'Ver no histórico')),
-        h('a', { class: 'btn btn-secondary btn-sm', href: `#/validacao?aluno=${encodeURIComponent(s.cod)}&sem=${sem}` }, icon('validate'), h('span', {}, `Validar previsão de ${sem}`))),
+        h('a', { class: 'btn btn-secondary btn-sm', href: `#/validacao?aluno=${encodeURIComponent(s.cod)}&sem=${sem}` }, icon('validate'), h('span', {}, `Validar previsão de ${sem}`)),
+        h('a', { class: 'btn btn-secondary btn-sm', href: `#/cmf?aluno=${encodeURIComponent(s.cod)}` }, icon('activity'), h('span', {}, 'Prever as próximas notas'))),
     );
     panel.id = 'student-panel';
     if (matchMedia('(max-width: 980px)').matches) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });

@@ -209,6 +209,8 @@ export const CMF_SCENARIOS = [
   { value: 'basico_cota', label: 'Básico + cota' },
   { value: 'basico', label: 'Básico' },
 ];
+/** Nome legível do cenário (o código, como ENEM_cota, fica só nos detalhes técnicos). */
+export const scenarioLabel = (v) => (CMF_SCENARIOS.find((s) => s.value === v)?.label || v || '').replace(/ \(padrão\)$/, '');
 
 /** Extensões aceitas pelo ETL (extract_csv.SUPPORTED_EXTENSIONS no backend). */
 export const ACCEPTED_EXTENSIONS = ['.csv', '.json', '.ods', '.parquet', '.pdf', '.tsv', '.txt', '.xls', '.xlsm', '.xlsx'];

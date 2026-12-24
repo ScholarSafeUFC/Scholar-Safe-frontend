@@ -6,7 +6,8 @@ Ela fica separada do [ScholarSafe-Backend](https://github.com/ScholarSafeUFC/Sch
 - **Stack:** Vite + JavaScript puro (sem framework) + Chart.js + fonte Manrope (self-hosted via `@fontsource-variable/manrope`, sem chamadas ao Google Fonts).
 - **Layout:** menu lateral escuro agrupado (vira gaveta abaixo de 1024 px), barra superior com o título da tela e os seletores globais, e uma faixa de contexto com o semestre em análise.
 - **Acompanhamento:** Visão do curso · Lista de contato · Retrospectiva.
-- **Ferramentas:** Histórico de notas · Simular aluno · Validar modelo · CMF. **Dados:** Importar · Tabelas (ETL) · Modelos.
+- **Ferramentas:** Histórico de notas · Simular aluno · Validar modelo · Previsão de notas (CMF). **Dados:** Importar dados · Tabelas (ETL) · Modelos.
+- **Ajuda e glossário** (rodapé do menu, atalho `?`): roteiro de uso em quatro passos, definições de escore, faixas, padrões e CMF, atalhos de teclado e uma seção para a equipe técnica. Atalho `/` leva à busca de aluno da tela. Mensagens de erro falam com o gestor; rotas, arquivos e hiperparâmetros ficam em **Detalhes técnicos**, recolhidos.
 
 O curso, o semestre e o escore são escolhidos na barra superior e valem para todas as telas.
 
@@ -57,8 +58,8 @@ Com um backend antigo, sem essas rotas, as abas de acompanhamento e a tela CMF a
 
 O CMF é o do backend (`cmf_model.coupled_matrix_completion_bcd3`): completa a matriz de notas acoplada ao contexto do aluno (ALUNOS e ENEM), com os hiperparâmetros (`F`, `lambd`, `lr`, `max_iter`, `seed`...) de um modelo cadastrado em **Modelos**.
 
-- **Importar → Dados de contexto do CMF**: censo de alunos (ALUNOS), enquete, notas do ENEM e a matriz curricular em PDF de cada curso. A matriz curricular define as disciplinas e a ordem dos semestres.
-- **Ferramentas → CMF**: escolha o modelo e o cenário de contexto (`ENEM_cota`, `ENEM`, `basico_cota`, `basico`), treine e grave os fatores do curso, preveja as notas de um aluno num semestre do curso e analise uma turma (médias por semestre e a média prevista do semestre seguinte). O botão **Usar no escore do acompanhamento** faz o escore "Histórico + CMF" usar o mesmo modelo e cenário.
+- **Importar dados → Dados para a previsão de notas**: censo de alunos (ALUNOS), enquete, notas do ENEM e a matriz curricular em PDF de cada curso. A matriz curricular define as disciplinas e a ordem dos semestres.
+- **Ferramentas → Previsão de notas (CMF)**: escolha o modelo e o cenário de contexto (`ENEM_cota`, `ENEM`, `basico_cota`, `basico`), treine e grave os fatores do curso, preveja as notas de um aluno num semestre do curso e analise uma turma (médias por semestre e a média prevista do semestre seguinte). O botão **Usar no escore do acompanhamento** faz o escore "Histórico + CMF" usar o mesmo modelo e cenário.
 - Se o treino divergir com os hiperparâmetros do modelo, o backend não grava nada, mantém os fatores anteriores e a tela mostra o motivo; reduza `lr` ou `F` no modelo. Nos dados de ENGCOMP e ENGCIVIL, o modelo com `F=9` diverge e o com `F=5` converge.
 
 ## Acompanhamento de permanência

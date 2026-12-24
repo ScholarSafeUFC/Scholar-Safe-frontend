@@ -2,7 +2,7 @@ import { api, ACCEPTED_EXTENSIONS, CONTEXT_UPLOADS } from '../api.js';
 import { invalidateCourseData } from '../course-data.js';
 import {
   h, icon, pageHeader, card, button, alert, emptyState, dropzone, confirmDialog, toast, runLongTask,
-  fmtDate, fmtInt, fmtBytes, invalidateCourses, loadCourses, courseLabel, skeletonRows, setChildren
+  fmtDate, fmtInt, fmtBytes, invalidateCourses, loadCourses, courseLabel, skeletonRows, setChildren, techDetails
 } from '../ui.js';
 
 export async function render() {
@@ -126,9 +126,9 @@ export async function render() {
   loadImports();
 
   return h('div', { class: 'page' },
-    pageHeader('Importar histórico', 'Envie a planilha de notas de um curso para alimentar o histórico e o modelo de previsão.'),
-    card('Nova importação', form, { id: 'upload' }),
-    card('Importações realizadas', importsBody, { id: 'imports', description: 'Excluir uma importação apaga todos os dados do curso correspondente.' }),
+    pageHeader('Importar dados', 'Comece pelo histórico de notas de cada curso: ele alimenta o acompanhamento. Os dados de ingresso e a matriz curricular, mais abaixo, são usados só pela previsão de notas (CMF).'),
+    card('Importar histórico de notas', form, { id: 'upload', eyebrow: 'Passo 1 · obrigatório' }),
+    card('Históricos importados', importsBody, { id: 'imports', description: 'Excluir uma importação apaga todos os dados do curso correspondente.' }),
     contextCard(),
   );
 }
@@ -148,13 +148,13 @@ function contextCard() {
     try {
       [status, courses] = await Promise.all([api.uploadsStatus(), loadCourses(api.courses)]);
     } catch (err) {
-      setChildren(body, alert('error', 'Não foi possível ler as bases de contexto', err.message));
+      setChildren(body, alert('error', 'Não foi possível ler os dados de ingresso', err.message));
       return;
     }
     const counts = { alunos: status.alunos_count, enquete: status.enquete_count, enem: status.enem_count };
     const rows = ['alunos', 'enquete', 'enem'].map((kind) => baseRow(kind, counts[kind] || 0));
     setChildren(body, h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
-      h('caption', { class: 'sr-only' }, 'Bases de contexto do CMF'),
+      h('caption', { class: 'sr-only' }, 'Bases de dados de ingresso usadas pela previsão de notas'),
       h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Base'), h('th', { scope: 'col', class: 'num' }, 'Registros'),
         h('th', { scope: 'col' }, 'Enviar arquivo'), h('th', { scope: 'col', class: 'actions' }, h('span', { class: 'sr-only' }, 'Ações')))),
       h('tbody', {}, rows))),
@@ -191,7 +191,7 @@ function contextCard() {
       input.value = '';
     });
     return h('div', { class: 'stack', style: 'gap:6px' },
-      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, ...extra, input, send),
+      h('div', { class: 'file-row' }, ...extra, input, send),
       h('label', { class: 'check', style: 'margin:0' }, replace, 'Substituir os registros atuais'),
       h('span', { class: 'muted small' }, `Formatos: ${spec.accept.join(', ')}`));
   }
@@ -203,7 +203,7 @@ function contextCard() {
     del.addEventListener('click', async () => {
       const ok = await confirmDialog({
         title: `Excluir a base ${spec.label}?`,
-        message: [h('p', {}, `Todos os ${fmtInt(count)} registros serão removidos. O CMF deixa de usar esse contexto até uma nova importação.`),
+        message: [h('p', {}, `Todos os ${fmtInt(count)} registros serão removidos. A previsão de notas deixa de usar esses dados até uma nova importação.`),
           h('p', {}, 'Esta ação não pode ser desfeita.')],
         confirmLabel: 'Excluir base', danger: true, requireText: kind,
       });
@@ -242,7 +242,7 @@ function contextCard() {
         del.addEventListener('click', async () => {
           const ok = await confirmDialog({
             title: 'Excluir a matriz curricular?',
-            message: h('p', {}, `As ${fmtInt(c.count)} disciplinas da matriz de ${c.course_label} serão removidas. O treino e a previsão do CMF desse curso deixam de funcionar até uma nova importação.`),
+            message: h('p', {}, `As ${fmtInt(c.count)} disciplinas da matriz de ${c.course_label} serão removidas. O treino e a previsão de notas desse curso deixam de funcionar até uma nova importação.`),
             confirmLabel: 'Excluir matriz', danger: true,
           });
           if (!ok) return;
@@ -265,8 +265,9 @@ function contextCard() {
   }
 
   refresh();
-  return card('Dados de contexto do CMF', body, {
-    id: 'context',
-    description: 'O CMF acopla às notas o contexto do aluno (ALUNOS e ENEM; a enquete alimenta os atributos F_q1…F_q14) e usa a matriz curricular para escolher as disciplinas e ordenar os semestres.',
+  return card('Dados para a previsão de notas', [body, techDetails(h('p', {},
+    'O CMF acopla às notas o contexto do aluno (ALUNOS e ENEM; a enquete alimenta os atributos F_q1…F_q14) e usa a matriz curricular para escolher as disciplinas e ordenar os semestres.'))], {
+    id: 'context', eyebrow: 'Passo 2 · opcional, para o CMF',
+    description: 'Perfil de ingresso dos alunos (censo, ENEM, enquete) e a matriz curricular de cada curso. Depois de importar, treine o modelo de novo na tela Previsão de notas.',
   });
 }

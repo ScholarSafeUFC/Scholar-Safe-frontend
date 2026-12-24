@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { h, icon, pageHeader, card, field, select, button, alert, toast, setChildren } from '../ui.js';
+import { h, icon, pageHeader, card, field, select, button, alert, toast, techDetails, setChildren } from '../ui.js';
 
 const LANGUAGES = ['Python', 'Julia', 'C', 'R', 'Octave', 'MATLAB', 'Outro'];
 const TYPES = ['float', 'int', 'str', 'bool', 'list', 'dict'];
@@ -14,7 +14,9 @@ export async function render({ params, navigate, onCleanup }) {
     } catch (err) {
       if (err.status === 404 || err.status === 405) {
         return h('div', { class: 'page' }, pageHeader('Editar modelo'),
-          alert('warning', 'Edição indisponível no backend atual', 'A rota GET /api/models/{id} não existe neste backend. Atualize o ScholarSafe-Backend para a versão com frontend_api.py (veja o README).'),
+          alert('warning', 'A edição de modelos ainda não está disponível neste servidor', [
+            h('p', {}, 'O servidor precisa ser atualizado pela equipe técnica.'),
+            techDetails(h('p', {}, 'Falta a rota GET /api/models/{id}. Atualize o ScholarSafe-Backend para a versão com frontend_api.py (veja o README).'))]),
           h('p', {}, h('a', { href: '#/modelos', class: 'link' }, '← Voltar para modelos')));
       }
       throw err;

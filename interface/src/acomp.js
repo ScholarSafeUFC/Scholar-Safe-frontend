@@ -1,5 +1,5 @@
 // Peças compartilhadas pelas abas de acompanhamento (visão, lista, retrospectiva).
-import { h, icon, alert, emptyState, linkButton, fmtInt, fmtPct } from './ui.js';
+import { h, icon, alert, emptyState, linkButton, techDetails, fmtInt, fmtPct } from './ui.js';
 import { BANDS, patternLabel, PATTERNS } from './analytics.js';
 
 /** Estado sem dados: sem curso importado, ou backend sem a rota de trajetórias. */
@@ -14,11 +14,14 @@ export function dataGate(ctx, title) {
     const missing = ctx.dataError.status === 404 || ctx.dataError.status === 405;
     return h('div', { class: 'page' }, head,
       missing
-        ? alert('warning', 'O acompanhamento depende de uma atualização do backend', [
-          h('p', {}, 'Esta aba lê as notas do curso inteiro pela rota GET /api/courses/{id}/trajectories, que o backend atual ainda não tem (a rota /api/history devolve no máximo 100 notas).'),
-          h('p', {}, 'Atualize o ScholarSafe-Backend para a versão com frontend_api.py (veja o README). As abas Histórico, Simular e Validar já funcionam sem ele.'),
+        ? alert('warning', 'O acompanhamento ainda não está disponível neste servidor', [
+          h('p', {}, 'O servidor do ScholarSafe precisa ser atualizado para mostrar o curso inteiro. Peça à equipe técnica a atualização. Enquanto isso, as telas Histórico de notas, Simular aluno e Validar modelo funcionam normalmente.'),
+          techDetails(h('p', {}, 'Falta a rota GET /api/courses/{id}/trajectories (a rota /api/history devolve no máximo 100 notas). Atualize o ScholarSafe-Backend para a versão com frontend_api.py (veja o README).')),
         ])
-        : alert('error', 'Não foi possível carregar as notas do curso', ctx.dataError.message));
+        : alert('error', 'Não foi possível carregar as notas do curso', [
+          h('p', {}, 'Tente recarregar a página. Se o problema continuar, avise a equipe técnica.'),
+          techDetails(h('p', {}, ctx.dataError.message)),
+        ]));
   }
   return null;
 }

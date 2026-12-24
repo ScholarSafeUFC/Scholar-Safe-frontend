@@ -21,7 +21,7 @@ export async function render({ onCleanup, course: current, query }) {
   const course = { value: String(current.id) };
   const discipline = select([], { placeholder: 'Todas as disciplinas' });
   const semester = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'ex.: 2021.1', maxlength: '6' });
-  const student = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'Cod_Pessoa', value: query.aluno || '' });
+  const student = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'ex.: 123456', value: query.aluno || '', 'aria-keyshortcuts': '/', dataset: { shortcut: 'search' } });
   const fDisc = field({ label: 'Disciplina', id: 'f-disc', input: discipline });
   const fSem = field({ label: 'Semestre', id: 'f-sem', input: semester, hint: 'Formato AAAA.S' });
   const fStu = field({ label: 'Código do aluno', id: 'f-stu', input: student });
@@ -89,7 +89,7 @@ export async function render({ onCleanup, course: current, query }) {
     );
 
     const truncated = rows.length >= API_LIMIT
-      ? alert('info', `Exibindo as primeiras ${API_LIMIT} notas`, 'O backend limita a consulta a 100 linhas. Refine os filtros (semestre, disciplina ou aluno) para ver registros específicos. O gráfico de médias considera todas as notas.')
+      ? alert('info', `Exibindo as primeiras ${API_LIMIT} notas`, 'A consulta mostra no máximo 100 linhas. Refine os filtros (semestre, disciplina ou aluno) para ver registros específicos. O gráfico de médias considera todas as notas.')
       : null;
 
     // Gráfico de média por semestre + tabela equivalente (alternativa acessível).

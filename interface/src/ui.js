@@ -68,6 +68,8 @@ const PATHS = {
   graduation: '<path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/><path d="M22 10v6"/>',
   target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
   activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
 };
 
 export function icon(name, cls = '') {
@@ -125,6 +127,15 @@ export function alert(kind, title, body) {
     icon(icons[kind]),
     h('div', {}, title && h('strong', {}, title), body && h('div', { class: 'alert-body' }, body)),
   );
+}
+
+/**
+ * Detalhes para a equipe técnica (rotas, nomes de arquivo, hiperparâmetros): ficam
+ * recolhidos para que o gestor leia primeiro a mensagem em linguagem simples.
+ */
+export function techDetails(...children) {
+  return h('details', { class: 'tech-details' },
+    h('summary', {}, 'Detalhes técnicos'), h('div', { class: 'tech-body' }, children));
 }
 
 export function emptyState(title, text, action) {

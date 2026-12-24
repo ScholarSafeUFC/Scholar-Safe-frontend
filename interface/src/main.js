@@ -1,6 +1,6 @@
 import '@fontsource-variable/manrope';
 import './styles.css';
-import { api, currentUser, logout, onUnauthorized, ApiError } from './api.js';
+import { api, currentUser, logout, onUnauthorized, ApiError, scenarioLabel } from './api.js';
 import { h, icon, alert, loading, button, courseMemory, loadCourses, courseShort, fmtInt } from './ui.js';
 import { loadCourseData, semesterMemory, scoreMemory, cmfEvents } from './course-data.js';
 
@@ -16,24 +16,25 @@ import * as validacaoPage from './pages/validacao.js';
 import * as cmfPage from './pages/cmf.js';
 import * as importacoesPage from './pages/importacoes.js';
 import * as dadosPage from './pages/dados.js';
+import * as ajudaPage from './pages/ajuda.js';
 
 // Menu lateral agrupado pelo uso: acompanhar o curso, investigar com as ferramentas, cuidar dos dados.
 const NAV = [
   { group: 'Acompanhamento', items: [
-    { path: '/', label: 'Visão do curso', icon: 'dashboard' },
-    { path: '/lista', label: 'Lista de contato', icon: 'contact', badge: true },
-    { path: '/retrospectiva', label: 'Retrospectiva', icon: 'rewind' },
+    { path: '/', label: 'Visão do curso', icon: 'dashboard', hint: 'Resumo do semestre: alunos em risco, turmas e padrões' },
+    { path: '/lista', label: 'Lista de contato', icon: 'contact', badge: true, hint: 'Quem contatar primeiro neste semestre' },
+    { path: '/retrospectiva', label: 'Retrospectiva', icon: 'rewind', hint: 'Quanto a lista acertou nos semestres já fechados' },
   ] },
   { group: 'Ferramentas', items: [
-    { path: '/historico', label: 'Histórico de notas', icon: 'history' },
-    { path: '/simulacao', label: 'Simular aluno', icon: 'simulate' },
-    { path: '/validacao', label: 'Validar modelo', icon: 'validate' },
-    { path: '/cmf', label: 'CMF', icon: 'activity' },
+    { path: '/historico', label: 'Histórico de notas', icon: 'history', hint: 'Consultar notas por semestre, disciplina ou aluno' },
+    { path: '/simulacao', label: 'Simular aluno', icon: 'simulate', hint: 'Prever notas de um aluno a partir de notas informadas' },
+    { path: '/validacao', label: 'Validar modelo', icon: 'validate', hint: 'Comparar a previsão com as notas reais' },
+    { path: '/cmf', label: 'Previsão de notas', icon: 'activity', hint: 'Modelo CMF: treinar, prever um aluno e analisar uma turma' },
   ] },
   { group: 'Dados', items: [
-    { path: '/importacoes', label: 'Importar', icon: 'upload' },
-    { path: '/dados', label: 'Tabelas (ETL)', icon: 'table' },
-    { path: '/modelos', label: 'Modelos', icon: 'model' },
+    { path: '/importacoes', label: 'Importar dados', icon: 'upload', hint: 'Notas, censo de alunos, ENEM, enquete e matriz curricular' },
+    { path: '/dados', label: 'Tabelas (ETL)', icon: 'table', hint: 'Tabelas geradas pela importação, para conferência' },
+    { path: '/modelos', label: 'Modelos', icon: 'model', hint: 'Cadastro dos modelos e hiperparâmetros' },
   ] },
 ];
 const groupOf = (path) => NAV.find((g) => g.items.some((it) => it.path === path))?.group || '';
@@ -46,12 +47,13 @@ const ROUTES = [
   { pattern: /^\/historico$/, page: historicoPage, title: 'Histórico de notas', scope: 'course' },
   { pattern: /^\/simulacao$/, page: simulacaoPage, title: 'Simular aluno', scope: 'course' },
   { pattern: /^\/validacao$/, page: validacaoPage, title: 'Validar modelo' },
-  { pattern: /^\/cmf$/, page: cmfPage, title: 'CMF', scope: 'course' },
+  { pattern: /^\/cmf$/, page: cmfPage, title: 'Previsão de notas (CMF)', scope: 'course' },
   { pattern: /^\/modelos$/, page: modelosPage, title: 'Modelos preditivos' },
   { pattern: /^\/modelos\/novo$/, page: modeloFormPage, title: 'Novo modelo', nav: '/modelos' },
   { pattern: /^\/modelos\/(\d+)$/, page: modeloFormPage, title: 'Editar modelo', nav: '/modelos', params: ['id'] },
-  { pattern: /^\/importacoes$/, page: importacoesPage, title: 'Importar histórico' },
+  { pattern: /^\/importacoes$/, page: importacoesPage, title: 'Importar dados' },
   { pattern: /^\/dados$/, page: dadosPage, title: 'Tabelas (ETL)' },
+  { pattern: /^\/ajuda$/, page: ajudaPage, title: 'Ajuda e glossário' },
 ];
 
 const app = document.getElementById('app');
@@ -112,7 +114,7 @@ function renderShell() {
     NAV.map((g, gi) => h('div', { class: 'sb-group' },
       h('p', { class: 'sb-group-title', id: `sb-g${gi}` }, g.group),
       h('ul', { 'aria-labelledby': `sb-g${gi}` }, g.items.map((it) => h('li', {},
-        h('a', { href: `#${it.path}`, class: 'sb-link', dataset: { path: it.path } },
+        h('a', { href: `#${it.path}`, class: 'sb-link', title: it.hint, dataset: { path: it.path } },
           icon(it.icon), h('span', {}, it.label), it.badge && badge)))))));
 
   const avatar = h('span', { class: 'avatar', 'aria-hidden': 'true' });
@@ -127,6 +129,8 @@ function renderShell() {
       closeBtn),
     nav,
     h('div', { class: 'sb-footer' },
+      h('a', { href: '#/ajuda', class: 'sb-link sb-help', dataset: { path: '/ajuda' }, 'aria-keyshortcuts': 'Shift+?' },
+        icon('help'), h('span', {}, 'Ajuda e glossário'), h('kbd', { 'aria-hidden': 'true' }, '?')),
       h('div', { class: 'user-card' }, avatar,
         h('div', {}, userName, h('small', {}, 'Educometrika/UFC')),
         logoutBtn)));
@@ -175,8 +179,17 @@ function setMenu(open, restoreFocus = false) {
     shell.menuBtn.focus();
   }
 }
+// Atalhos (usuários frequentes e desenvolvedores): "?" abre a ajuda, "/" vai para a busca
+// da tela. Não disparam enquanto se digita num campo nem com Ctrl/Alt/Meta.
+const typing = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && shell?.sidebar.classList.contains('open')) setMenu(false, true);
+  if (e.key === 'Escape' && shell?.sidebar.classList.contains('open')) { setMenu(false, true); return; }
+  if (!shell || e.ctrlKey || e.altKey || e.metaKey || typing(e.target) || document.querySelector('dialog[open]')) return;
+  if (e.key === '?') { e.preventDefault(); navigate('/ajuda'); return; }
+  if (e.key === '/') {
+    const search = shell.main.querySelector('[data-shortcut="search"]');
+    if (search) { e.preventDefault(); search.focus(); search.select?.(); }
+  }
 });
 // Ao voltar para tela larga, a gaveta não pode ficar "aberta" escondendo o scroll da página.
 matchMedia('(min-width: 1024px)').addEventListener('change', (e) => { if (e.matches) setMenu(false); });
@@ -190,7 +203,7 @@ function renderBriefing(entry, sem, method) {
   const isCurrent = sem === m.lastSem;
   const c = entry.cmf;
   const scoreText = method === 'cmf'
-    ? `Escore: histórico + CMF (modelo nº ${entry.cmfConfig.modelId}, ${entry.cmfConfig.scenario})`
+    ? `Escore: histórico + CMF (modelo nº ${entry.cmfConfig.modelId}, ${scenarioLabel(entry.cmfConfig.scenario)})`
     : 'Escore: histórico do curso';
   const cmfChip = m.hasCmf || c.status === 'ready' ? null
     : c.status === 'running' || c.status === 'idle'

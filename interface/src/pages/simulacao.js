@@ -108,7 +108,7 @@ export async function render({ course: current }) {
     try {
       const data = await runLongTask(results, {
         label: 'Treinando o modelo e calculando a previsão…',
-        hint: 'O backend treina o modelo CMF a cada simulação; isso pode levar até 1 minuto.',
+        hint: 'O modelo é treinado a cada simulação; pode levar até 1 minuto.',
       }, (signal) => api.predictStudent(Number(course.value), known, signal));
       if (data) renderResult(data, known);
     } catch (err) {
