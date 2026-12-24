@@ -14,7 +14,7 @@ export async function render({ params, navigate, onCleanup }) {
     } catch (err) {
       if (err.status === 404 || err.status === 405) {
         return h('div', { class: 'page' }, pageHeader('Editar modelo'),
-          alert('warning', 'Edição indisponível no backend atual', 'A rota GET/PUT /api/models/{id} não existe no backend original. Aplique backend-patch/frontend_api.py (veja o README).'),
+          alert('warning', 'Edição indisponível no backend atual', 'A rota GET /api/models/{id} não existe neste backend. Atualize o ScholarSafe-Backend para a versão com frontend_api.py (veja o README).'),
           h('p', {}, h('a', { href: '#/modelos', class: 'link' }, '← Voltar para modelos')));
       }
       throw err;

@@ -6,7 +6,7 @@ Ela fica separada do [ScholarSafe-Backend](https://github.com/ScholarSafeUFC/Sch
 - **Stack:** Vite + JavaScript puro (sem framework) + Chart.js + fonte Manrope (self-hosted via `@fontsource-variable/manrope`, sem chamadas ao Google Fonts).
 - **Layout:** menu lateral escuro agrupado (vira gaveta abaixo de 1024 px), barra superior com o título da tela e os seletores globais, e uma faixa de contexto com o semestre em análise.
 - **Acompanhamento:** Visão do curso · Lista de contato · Retrospectiva.
-- **Ferramentas:** Histórico de notas · Simular aluno · Validar modelo. **Dados:** Importar · Tabelas (ETL) · Modelos.
+- **Ferramentas:** Histórico de notas · Simular aluno · Validar modelo · CMF. **Dados:** Importar · Tabelas (ETL) · Modelos.
 
 O curso, o semestre e o escore são escolhidos na barra superior e valem para todas as telas.
 
@@ -42,27 +42,26 @@ A imagem compila o frontend e o serve com Nginx, que também faz o proxy para o 
 
 ## Compatibilidade com o backend
 
-Funciona **com o backend atual, sem alterações**: login, importação, histórico, simulação, validação e ETL.
+Use o **ScholarSafe-Backend com as rotas do frontend** (`frontend_api.py` e `cmf_trajectories.py` na raiz, já incluídos no `main.py`, a partir do PR #4). Nada precisa ser copiado para o backend.
 
-Alguns recursos dependem de rotas que o backend ainda não tem. O pacote [backend-patch/frontend_api.py](interface/backend-patch/frontend_api.py) as adiciona:
+| Rota | Para quê |
+|---|---|
+| `GET /api/courses/{id}/trajectories` | notas do curso inteiro agrupadas por aluno e semestre, para as abas de acompanhamento |
+| `GET /api/courses/{id}/cmf-scores?model_id=&scenario=` | escore "Histórico + CMF": previsões do CMF por semestre (`cmf_trajectories.py`) |
+| `GET /api/me`, `GET /api/models/{id}` | usuário logado e um modelo (as demais rotas de modelos são do `main.py`) |
+| `POST /api/cmf/train_persist/{id}`, `GET /api/cmf/predict_semester`, `GET /api/cmf/report_filters/{id}`, `GET /api/cmf/report_analyze` | tela CMF: treino com gravação dos fatores, previsão de um aluno e análise de turma (`cmf_passo2.py`) |
+| `GET /api/uploads/status`, `POST /api/upload_alunos`, `/api/upload_enquete`, `/api/upload_enem`, `/api/upload_curriculum`, `DELETE /api/uploads/...` | contexto do CMF na tela Importar |
+| CORS (`FRONTEND_ORIGINS`) | rodar o frontend em outra origem, sem proxy; não é necessário com o proxy |
 
-| Rota | Para quê | Sem o patch |
-|---|---|---|
-| `GET /api/courses/{id}/trajectories` | notas do curso inteiro agrupadas por aluno e semestre, para as abas de acompanhamento | as três abas avisam e pedem o patch; ferramentas e dados funcionam |
-| `GET /api/me` | mostrar o usuário logado | o frontend usa o nome digitado no login |
-| `GET /api/models`, `GET/PUT /api/models/{id}` | listar e editar modelos | a tela avisa e permite só cadastrar |
-| CORS (`add_cors`) | rodar o frontend em outra origem, sem proxy | não é necessário com o proxy |
-| `GET /api/courses/{id}/cmf-scores` (em `cmf_trajectories.py`) | previsões do CMF por semestre para o escore "Histórico + CMF" | o seletor de escore oferece só o histórico; a Retrospectiva avisa |
+Com um backend antigo, sem essas rotas, as abas de acompanhamento e a tela CMF avisam; histórico, simulação, validação e ETL continuam funcionando.
 
-Para aplicar, copie `interface/backend-patch/frontend_api.py` e `interface/backend-patch/cmf_trajectories.py` para a raiz do backend e acrescente ao `main.py`, logo após `app = FastAPI(...)`:
+## CMF
 
-```python
-from frontend_api import router as frontend_router, add_cors
-app.include_router(frontend_router)
-add_cors(app)  # opcional; origens em FRONTEND_ORIGINS
-```
+O CMF é o do backend (`cmf_model.coupled_matrix_completion_bcd3`): completa a matriz de notas acoplada ao contexto do aluno (ALUNOS e ENEM), com os hiperparâmetros (`F`, `lambd`, `lr`, `max_iter`, `seed`...) de um modelo cadastrado em **Modelos**.
 
-Observação: hoje o `templates/edit_model.html` do backend já chama `PUT /api/models/{id}`, que não existe e responde 405. O patch também corrige isso.
+- **Importar → Dados de contexto do CMF**: censo de alunos (ALUNOS), enquete, notas do ENEM e a matriz curricular em PDF de cada curso. A matriz curricular define as disciplinas e a ordem dos semestres.
+- **Ferramentas → CMF**: escolha o modelo e o cenário de contexto (`ENEM_cota`, `ENEM`, `basico_cota`, `basico`), treine e grave os fatores do curso, preveja as notas de um aluno num semestre do curso e analise uma turma (médias por semestre e a média prevista do semestre seguinte). O botão **Usar no escore do acompanhamento** faz o escore "Histórico + CMF" usar o mesmo modelo e cenário.
+- Se o treino divergir com os hiperparâmetros do modelo, o backend não grava nada, mantém os fatores anteriores e a tela mostra o motivo; reduza `lr` ou `F` no modelo. Nos dados de ENGCOMP e ENGCIVIL, o modelo com `F=9` diverge e o com `F=5` converge.
 
 ## Acompanhamento de permanência
 
@@ -72,7 +71,7 @@ As três abas principais são calculadas no navegador ([src/analytics.js](interf
 - **Não voltou** = cursou o semestre S e não tem nota em S+1. Quem volta depois estava **em interrupção**. Quem sai com quase todo o curso aprovado (85% do percentil 95 de aprovações do curso) conta como **provável conclusão**, não como saída.
 - **Padrão de trajetória**, lido no semestre: persistente, queda recente, em piora, sem histórico, voltou de interrupção ou estável.
 - **Escore**: taxa de alunos que, nos semestres anteriores do mesmo curso, estavam na mesma situação (faixa de aprovação × etapa no curso × padrão) e não voltaram. A taxa é suavizada pelos níveis acima quando há poucos casos. Só entram semestres cujo desfecho já era conhecido no fechamento de S, por isso a **Retrospectiva** mostra o que a lista teria pego sem olhar o futuro.
-- **Escore com CMF** (opcional, campo **Escore** do cabeçalho): para cada semestre S, o backend treina um CMF só com as notas lançadas até S e guarda, para cada aluno que cursou S, a média prevista nas disciplinas que ele ainda não aprovou ([backend-patch/cmf_trajectories.py](interface/backend-patch/cmf_trajectories.py)). A faixa dessa média (< 5, 5 a 6,4, ≥ 6,5) vira o nível mais fino do escore, suavizado pela taxa sem o CMF. O treino usa semente fixa, parte do modelo do semestre anterior e leva alguns minutos por curso; roda em segundo plano uma vez por versão dos dados e fica guardado em `data/cmf_cache/` no backend. A **Retrospectiva** compara a captura do histórico, do histórico + CMF e do CMF sozinho.
+- **Escore com CMF** (opcional, campo **Escore** do cabeçalho): para cada semestre S, o backend treina o CMF (o mesmo da tela CMF, com o modelo e o cenário escolhidos lá) só com as notas lançadas até S e guarda, para cada aluno que cursou S, a média prevista nas disciplinas que ele ainda não aprovou (`cmf_trajectories.py` no backend). A faixa dessa média (< 5, 5 a 6,4, ≥ 6,5) vira o nível mais fino do escore, suavizado pela taxa sem o CMF. O treino usa a semente do modelo (ou 0), leva de segundos a cerca de um minuto por curso, roda em segundo plano uma vez por versão das notas, do contexto e do modelo, e fica guardado em `data/cmf_cache/` no backend. A **Retrospectiva** compara a captura do histórico, do histórico + CMF e do CMF sozinho, e mostra o modelo usado.
 - **Faixas** por posição no curso: muito alto (10% de maior escore), alto (até 20%, a lista padrão), moderado (até 50%) e baixo.
 - **Lista de contato**: capacidade ajustável, filtros, painel com a trajetória do aluno, exportação em CSV e marcação de contato. As marcações ficam no `localStorage` do navegador, porque o backend ainda não tem onde guardá-las.
 - Escolher um **semestre já fechado** no cabeçalho mostra o desfecho de cada aluno. Serve para conferir a lista.
@@ -131,7 +130,6 @@ interface/
     charts.js        gráfico de barras de notas (Chart.js) com cores do tema
     styles.css       tokens de design (claro/escuro) e componentes
     pages/           uma tela por arquivo
-  backend-patch/     rotas sugeridas para o backend
   nginx/             configuração de produção
 ```
 

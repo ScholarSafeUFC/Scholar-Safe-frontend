@@ -13,6 +13,7 @@ import * as modeloFormPage from './pages/modelo-form.js';
 import * as historicoPage from './pages/historico.js';
 import * as simulacaoPage from './pages/simulacao.js';
 import * as validacaoPage from './pages/validacao.js';
+import * as cmfPage from './pages/cmf.js';
 import * as importacoesPage from './pages/importacoes.js';
 import * as dadosPage from './pages/dados.js';
 
@@ -27,6 +28,7 @@ const NAV = [
     { path: '/historico', label: 'Histórico de notas', icon: 'history' },
     { path: '/simulacao', label: 'Simular aluno', icon: 'simulate' },
     { path: '/validacao', label: 'Validar modelo', icon: 'validate' },
+    { path: '/cmf', label: 'CMF', icon: 'activity' },
   ] },
   { group: 'Dados', items: [
     { path: '/importacoes', label: 'Importar', icon: 'upload' },
@@ -44,6 +46,7 @@ const ROUTES = [
   { pattern: /^\/historico$/, page: historicoPage, title: 'Histórico de notas', scope: 'course' },
   { pattern: /^\/simulacao$/, page: simulacaoPage, title: 'Simular aluno', scope: 'course' },
   { pattern: /^\/validacao$/, page: validacaoPage, title: 'Validar modelo' },
+  { pattern: /^\/cmf$/, page: cmfPage, title: 'CMF', scope: 'course' },
   { pattern: /^\/modelos$/, page: modelosPage, title: 'Modelos preditivos' },
   { pattern: /^\/modelos\/novo$/, page: modeloFormPage, title: 'Novo modelo', nav: '/modelos' },
   { pattern: /^\/modelos\/(\d+)$/, page: modeloFormPage, title: 'Editar modelo', nav: '/modelos', params: ['id'] },
@@ -186,11 +189,13 @@ function renderBriefing(entry, sem, method) {
   const m = entry.model;
   const isCurrent = sem === m.lastSem;
   const c = entry.cmf;
-  const scoreText = method === 'cmf' ? 'Escore: histórico + CMF' : 'Escore: histórico do curso';
+  const scoreText = method === 'cmf'
+    ? `Escore: histórico + CMF (modelo nº ${entry.cmfConfig.modelId}, ${entry.cmfConfig.scenario})`
+    : 'Escore: histórico do curso';
   const cmfChip = m.hasCmf || c.status === 'ready' ? null
     : c.status === 'running' || c.status === 'idle'
       ? h('span', { class: 'status-chip busy' }, c.total ? `CMF calculando ${c.done}/${c.total}` : 'CMF calculando…')
-      : c.status === 'error' ? h('span', { class: 'status-chip' }, 'CMF falhou')
+      : c.status === 'error' ? h('a', { class: 'status-chip', href: '#/cmf', title: c.detail }, 'CMF falhou: ver configuração')
         : null;
   shell.briefing.replaceChildren(
     h('span', { class: 'brief-main' },

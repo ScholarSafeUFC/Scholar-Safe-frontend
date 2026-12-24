@@ -1,4 +1,4 @@
-import { api, ACCEPTED_EXTENSIONS } from '../api.js';
+import { api, ACCEPTED_EXTENSIONS, CONTEXT_UPLOADS } from '../api.js';
 import { invalidateCourseData } from '../course-data.js';
 import {
   h, icon, pageHeader, card, button, alert, emptyState, dropzone, confirmDialog, toast, runLongTask,
@@ -129,5 +129,144 @@ export async function render() {
     pageHeader('Importar histórico', 'Envie a planilha de notas de um curso para alimentar o histórico e o modelo de previsão.'),
     card('Nova importação', form, { id: 'upload' }),
     card('Importações realizadas', importsBody, { id: 'imports', description: 'Excluir uma importação apaga todos os dados do curso correspondente.' }),
+    contextCard(),
   );
+}
+
+// ---------------------------------------------------------------- Contexto do CMF
+
+/**
+ * Bases que o CMF do backend acopla às notas: censo de alunos (ALUNOS), enquete, ENEM e
+ * a matriz curricular de cada curso (define as disciplinas e a ordem dos semestres).
+ */
+function contextCard() {
+  const body = h('div', { class: 'stack' }, skeletonRows(4));
+  const result = h('div', { 'aria-live': 'polite' });
+
+  async function refresh() {
+    let status; let courses = [];
+    try {
+      [status, courses] = await Promise.all([api.uploadsStatus(), loadCourses(api.courses)]);
+    } catch (err) {
+      setChildren(body, alert('error', 'Não foi possível ler as bases de contexto', err.message));
+      return;
+    }
+    const counts = { alunos: status.alunos_count, enquete: status.enquete_count, enem: status.enem_count };
+    const rows = ['alunos', 'enquete', 'enem'].map((kind) => baseRow(kind, counts[kind] || 0));
+    setChildren(body, h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
+      h('caption', { class: 'sr-only' }, 'Bases de contexto do CMF'),
+      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Base'), h('th', { scope: 'col', class: 'num' }, 'Registros'),
+        h('th', { scope: 'col' }, 'Enviar arquivo'), h('th', { scope: 'col', class: 'actions' }, h('span', { class: 'sr-only' }, 'Ações')))),
+      h('tbody', {}, rows))),
+    curriculumBlock(status.curriculums || [], courses), result);
+  }
+
+  function upload(kind, file, opts, label) {
+    return runLongTask(result, { label: `Importando ${file.name}…` }, (signal) => api.uploadContext(kind, file, opts, signal))
+      .then((data) => {
+        if (!data) return;
+        setChildren(result, alert('success', `${label}: importação concluída`, data.message));
+        toast(`${label} importado.`);
+        invalidateCourseData(); // o escore CMF depende do contexto
+        refresh();
+      })
+      .catch((err) => setChildren(result, alert('error', `${label}: a importação falhou`, err.message)));
+  }
+
+  function fileControls(kind, onSend, extra = []) {
+    const spec = CONTEXT_UPLOADS[kind];
+    const input = h('input', { type: 'file', accept: spec.accept.join(','), 'aria-label': `Arquivo: ${spec.label}` });
+    const replace = h('input', { type: 'checkbox', checked: true });
+    const send = button('Enviar', { variant: 'secondary', size: 'sm', iconName: 'upload', disabled: true });
+    input.addEventListener('change', () => { send.disabled = !input.files.length; });
+    send.addEventListener('click', async () => {
+      const file = input.files[0];
+      if (!file) return;
+      if (!spec.accept.some((ext) => file.name.toLowerCase().endsWith(ext))) {
+        toast(`Formato não aceito para ${spec.label}: use ${spec.accept.join(', ')}`, 'error');
+        return;
+      }
+      send.disabled = true;
+      if (await onSend(file, replace.checked) === false) { send.disabled = false; return; } // faltou um campo
+      input.value = '';
+    });
+    return h('div', { class: 'stack', style: 'gap:6px' },
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, ...extra, input, send),
+      h('label', { class: 'check', style: 'margin:0' }, replace, 'Substituir os registros atuais'),
+      h('span', { class: 'muted small' }, `Formatos: ${spec.accept.join(', ')}`));
+  }
+
+  function baseRow(kind, count) {
+    const spec = CONTEXT_UPLOADS[kind];
+    const del = h('button', { type: 'button', class: 'btn btn-ghost-danger btn-sm', disabled: !count, 'aria-label': `Excluir a base ${spec.label}` },
+      icon('trash'), h('span', {}, 'Excluir'));
+    del.addEventListener('click', async () => {
+      const ok = await confirmDialog({
+        title: `Excluir a base ${spec.label}?`,
+        message: [h('p', {}, `Todos os ${fmtInt(count)} registros serão removidos. O CMF deixa de usar esse contexto até uma nova importação.`),
+          h('p', {}, 'Esta ação não pode ser desfeita.')],
+        confirmLabel: 'Excluir base', danger: true, requireText: kind,
+      });
+      if (!ok) return;
+      del.disabled = true;
+      try {
+        const res = await api.deleteContext(kind);
+        toast(`${fmtInt(res.deleted)} registros removidos de ${spec.label}.`);
+        invalidateCourseData();
+        refresh();
+      } catch (err) {
+        toast(err.message, 'error');
+        del.disabled = false;
+      }
+    });
+    return h('tr', {},
+      h('th', { scope: 'row' }, spec.label),
+      h('td', { class: 'num' }, fmtInt(count)),
+      h('td', {}, fileControls(kind, (file, replace) => upload(kind, file, { replace }, spec.label))),
+      h('td', { class: 'actions' }, del));
+  }
+
+  function curriculumBlock(curriculums, courses) {
+    const spec = CONTEXT_UPLOADS.curriculum;
+    const courseSel = h('select', { 'aria-label': 'Curso da matriz curricular' },
+      h('option', { value: '' }, 'Escolha o curso'),
+      courses.map((c) => h('option', { value: c.id }, courseLabel(c))));
+    const controls = fileControls('curriculum', (file, replace) => {
+      if (!courseSel.value) { toast('Escolha o curso da matriz curricular.', 'error'); courseSel.focus(); return false; }
+      return upload('curriculum', file, { replace, courseId: courseSel.value }, spec.label);
+    }, [courseSel]);
+    const list = curriculums.length
+      ? h('ul', { class: 'stack', style: 'gap:6px;list-style:none;padding:0;margin:0' }, curriculums.map((c) => {
+        const del = h('button', { type: 'button', class: 'btn btn-ghost-danger btn-sm', 'aria-label': `Excluir a matriz curricular de ${c.course_label}` },
+          icon('trash'), h('span', {}, 'Excluir'));
+        del.addEventListener('click', async () => {
+          const ok = await confirmDialog({
+            title: 'Excluir a matriz curricular?',
+            message: h('p', {}, `As ${fmtInt(c.count)} disciplinas da matriz de ${c.course_label} serão removidas. O treino e a previsão do CMF desse curso deixam de funcionar até uma nova importação.`),
+            confirmLabel: 'Excluir matriz', danger: true,
+          });
+          if (!ok) return;
+          del.disabled = true;
+          try {
+            await api.deleteCurriculum(c.course_id);
+            toast('Matriz curricular removida.');
+            invalidateCourseData();
+            refresh();
+          } catch (err) {
+            toast(err.message, 'error');
+            del.disabled = false;
+          }
+        });
+        return h('li', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px' },
+          h('span', {}, `${c.course_label}: `, h('strong', {}, fmtInt(c.count)), ' disciplinas'), del);
+      }))
+      : h('p', { class: 'muted small' }, 'Nenhuma matriz curricular importada.');
+    return h('div', { class: 'stack' }, h('h3', {}, spec.label), list, controls);
+  }
+
+  refresh();
+  return card('Dados de contexto do CMF', body, {
+    id: 'context',
+    description: 'O CMF acopla às notas o contexto do aluno (ALUNOS e ENEM; a enquete alimenta os atributos F_q1…F_q14) e usa a matriz curricular para escolher as disciplinas e ordenar os semestres.',
+  });
 }

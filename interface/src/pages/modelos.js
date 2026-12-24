@@ -15,7 +15,7 @@ export async function render() {
       return h('div', { class: 'page' }, header,
         alert('warning', 'A listagem de modelos depende de uma atualização do backend', [
           h('p', {}, 'O backend atual só exibe os modelos dentro do template HTML; não há a rota GET /api/models. ',
-            'Aplique o arquivo backend-patch/frontend_api.py (instruções no README) para listar e editar modelos aqui.'),
+            'Atualize o ScholarSafe-Backend para a versão com frontend_api.py (veja o README) para listar e editar modelos aqui.'),
           h('p', {}, 'Enquanto isso, você já pode cadastrar novos modelos.'),
         ]));
     }

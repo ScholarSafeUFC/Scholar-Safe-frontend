@@ -1,7 +1,8 @@
 // Dados de acompanhamento do curso selecionado: busca as trajetórias uma vez por
 // curso, prepara o modelo de indicadores e memoriza as análises por semestre.
-// As previsões do CMF chegam depois (o backend leva minutos para treinar um modelo por
-// semestre): cmfEvents avisa cada mudança de estado.
+// As previsões do CMF chegam depois (o backend treina um modelo por semestre, em segundo
+// plano): cmfEvents avisa cada mudança de estado. O modelo (hiperparâmetros) e o cenário de
+// contexto do CMF vêm de cmfConfig, escolhidos na tela CMF.
 import { api } from './api.js';
 import { prepare, analyze, retrospective, attachCmf } from './analytics.js';
 
@@ -12,7 +13,8 @@ const POLL_MS = 5000;
 export const cmfEvents = new EventTarget();
 
 export function loadCourseData(courseId, force = false) {
-  const key = String(courseId);
+  const cfg = cmfConfig.get();
+  const key = `${courseId}|${cfg.modelId}|${cfg.scenario}`;
   if (force) dispose(key);
   if (!cache.has(key)) {
     const p = api.trajectories(courseId).then((data) => {
@@ -22,7 +24,8 @@ export function loadCourseData(courseId, force = false) {
       // Sem previsões do CMF, os métodos que dependem dele caem no escore histórico.
       const eff = (method) => (model.hasCmf ? method : 'base');
       const entry = {
-        courseId: key,
+        courseId: String(courseId),
+        cmfConfig: cfg,
         model,
         cmf: { status: 'idle', done: 0, total: 0, detail: '' },
         analysis: (sem, method = 'base') => {
@@ -59,7 +62,7 @@ async function pollCmf(entry, retry = false) {
   entry.inflight = true;
   let res;
   try {
-    res = await api.cmfScores(entry.courseId, retry);
+    res = await api.cmfScores(entry.courseId, { ...entry.cmfConfig, retry });
   } catch (err) {
     if (!entry.disposed) {
       const missing = err.status === 404 || err.status === 405;
@@ -94,6 +97,28 @@ export const invalidateCourseData = () => { [...cache.keys()].forEach(dispose); 
 export const semesterMemory = {
   get: () => { try { return sessionStorage.getItem('ss-sem') || ''; } catch { return ''; } },
   set: (s) => { try { sessionStorage.setItem('ss-sem', s); } catch { /* sem storage */ } },
+};
+
+/**
+ * Modelo e cenário de contexto do escore CMF. O modelo é um dos cadastrados em Modelos: os
+ * hiperparâmetros dele (F, lambd, lr, max_iter, seed...) são os que o backend usa no treino.
+ * Trocar a configuração recarrega os dados de acompanhamento.
+ */
+export const CMF_DEFAULT = { modelId: '1', scenario: 'ENEM_cota' };
+export const cmfConfig = {
+  get() {
+    try {
+      const v = JSON.parse(localStorage.getItem('ss-cmf') || '{}');
+      return {
+        modelId: /^\d+$/.test(String(v.modelId)) ? String(v.modelId) : CMF_DEFAULT.modelId,
+        scenario: typeof v.scenario === 'string' && v.scenario ? v.scenario : CMF_DEFAULT.scenario,
+      };
+    } catch { return { ...CMF_DEFAULT }; }
+  },
+  set(cfg) {
+    try { localStorage.setItem('ss-cmf', JSON.stringify({ modelId: String(cfg.modelId), scenario: cfg.scenario })); } catch { /* sem storage */ }
+    invalidateCourseData();
+  },
 };
 
 /** Escore escolhido no cabeçalho: 'base' (histórico) ou 'cmf' (histórico + CMF). */

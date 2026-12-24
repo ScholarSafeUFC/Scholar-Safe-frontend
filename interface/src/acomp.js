@@ -16,7 +16,7 @@ export function dataGate(ctx, title) {
       missing
         ? alert('warning', 'O acompanhamento depende de uma atualização do backend', [
           h('p', {}, 'Esta aba lê as notas do curso inteiro pela rota GET /api/courses/{id}/trajectories, que o backend atual ainda não tem (a rota /api/history devolve no máximo 100 notas).'),
-          h('p', {}, 'Aplique o arquivo backend-patch/frontend_api.py (instruções no README). As abas Histórico, Simular e Validar já funcionam sem ele.'),
+          h('p', {}, 'Atualize o ScholarSafe-Backend para a versão com frontend_api.py (veja o README). As abas Histórico, Simular e Validar já funcionam sem ele.'),
         ])
         : alert('error', 'Não foi possível carregar as notas do curso', ctx.dataError.message));
   }

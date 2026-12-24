@@ -141,18 +141,20 @@ function compareCard(data, S) {
   if (c.status !== 'ready') {
     let body;
     if (c.status === 'missing') {
-      body = alert('warning', 'O backend não tem a rota do CMF', 'Aplique backend-patch/cmf_trajectories.py junto com frontend_api.py (instruções no README).');
+      body = alert('warning', 'O backend não tem a rota do CMF', 'Atualize o ScholarSafe-Backend para a versão com frontend_api.py e cmf_trajectories.py (instruções no README).');
     } else if (c.status === 'error') {
       body = alert('error', 'O cálculo do CMF falhou', [h('p', {}, c.detail),
-        button('Tentar de novo', { variant: 'secondary', size: 'sm', onClick: () => data.retryCmf() })]);
+        h('div', { class: 'form-actions', style: 'justify-content:flex-start' },
+          button('Tentar de novo', { variant: 'secondary', size: 'sm', onClick: () => data.retryCmf() }),
+          h('a', { class: 'btn btn-ghost btn-sm', href: '#/cmf' }, 'Trocar modelo ou cenário'))]);
     } else {
       const pctDone = c.total ? c.done / c.total : 0;
       body = h('div', { class: 'stack' },
         h('p', {}, `Treinando um CMF por semestre no backend: ${c.total ? `${c.done} de ${c.total} semestres` : 'preparando'}`,
-          c.elapsed ? ` · ${Math.round(c.elapsed / 60)} min até agora` : '', '.'),
+          c.elapsed ? ` · ${Math.round(c.elapsed)} s até agora` : '', '.'),
         h('span', { class: 'progress-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(c.total || 1), 'aria-valuenow': String(c.done || 0), 'aria-label': 'Semestres calculados' },
           h('span', { style: `width:${pctDone * 100}%` })),
-        h('p', { class: 'muted small' }, 'Leva alguns minutos e só acontece uma vez por versão dos dados (o resultado fica guardado no backend). Pode navegar pelas outras telas enquanto isso; a comparação aparece aqui ao terminar.'));
+        h('p', { class: 'muted small' }, 'Leva de segundos a cerca de um minuto por curso e só acontece uma vez por versão dos dados, do contexto e do modelo (o resultado fica guardado no backend). Pode navegar pelas outras telas enquanto isso; a comparação aparece aqui ao terminar.'));
     }
     return card(title, body, { id: 'cmp-scores', description: desc });
   }
@@ -190,7 +192,13 @@ function compareCard(data, S) {
       h('tbody', {}, sems.map((s) => h('tr', {}, h('td', {}, s), h('td', { class: 'num' }, bySem(base, s).exits),
         per.map((p) => { const x = bySem(p, s); return h('td', { class: 'num' }, x ? `${x.caught} (${x.exits ? fmtPct(x.caught / x.exits, 0) : '—'})` : '—'); })))))));
 
-  return card(title, [summary, detail,
+  const meta = data.model.cmfMeta;
+  const modelNote = meta?.model_id
+    ? h('p', { class: 'muted small' }, `CMF: modelo nº ${meta.model_id}, cenário ${meta.scenario}, ${meta.hyperparams?.F ?? '?'} fatores; `,
+      `${fmtPct((meta.students_with_context || 0) / (meta.students || 1), 0)} dos alunos com contexto. `,
+      h('a', { href: '#/cmf' }, 'Trocar modelo ou cenário'), '.')
+    : null;
+  return card(title, [summary, detail, modelNote,
     h('p', { class: 'muted small' }, 'Para usar o escore com CMF nas outras abas, escolha "Histórico + CMF" no campo Escore do cabeçalho. Poucas saídas de diferença podem ser acaso: compare também semestre a semestre.')],
   { id: 'cmp-scores', description: desc });
 }

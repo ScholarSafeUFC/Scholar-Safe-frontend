@@ -106,7 +106,7 @@ export async function logout() {
 }
 
 /**
- * Descobre o usuário logado. Usa GET /api/me (backend-patch) e, se não existir,
+ * Descobre o usuário logado. Usa GET /api/me (frontend_api.py do backend) e, se não existir,
  * testa uma rota protegida que já existe (GET /api/datasets).
  */
 export async function currentUser() {
@@ -135,9 +135,14 @@ export const api = {
   disciplines: (courseId) => request('/api/disciplines', { query: { course_id: courseId } }),
   history: (filters) => request('/api/history', { query: filters }),
   avgBySemester: (filters) => request('/api/history/avg-by-semester', { query: filters }),
-  // Notas do curso agrupadas por aluno e semestre (rota do backend-patch).
+  // Notas do curso agrupadas por aluno e semestre (frontend_api.py do backend).
   trajectories: (courseId) => request(`/api/courses/${courseId}/trajectories`),
-  cmfScores: (courseId, retry = false) => request(`/api/courses/${courseId}/cmf-scores`, { query: retry ? { retry: 'true' } : undefined }),
+  // Escore CMF por semestre (cmf_trajectories.py): treina o CMF do backend
+  // (coupled_matrix_completion_bcd3) com os hiperparâmetros do modelo e o cenário de contexto.
+  cmfScores: (courseId, { modelId, scenario, retry = false } = {}) =>
+    request(`/api/courses/${courseId}/cmf-scores`, {
+      query: { model_id: modelId, scenario, retry: retry ? 'true' : undefined },
+    }),
   imports: () => request('/api/imports'),
   deleteImport: (id) => request(`/api/imports/${id}`, { method: 'DELETE' }),
   uploadHistory: (file, signal) => {
@@ -152,6 +157,28 @@ export const api = {
   predictCompare: (studentId, semester, signal, modelId = 1) =>
     request('/api/predict/compare', { method: 'POST', body: { model_id: modelId, student_id: studentId, semester }, signal }),
 
+  // CMF (cmf_passo2.py): fatores gravados no banco, previsão por semestre e análise da turma
+  cmfTrain: (courseId, { modelId, scenario }, signal) =>
+    request(`/api/cmf/train_persist/${courseId}`, { method: 'POST', query: { model_id: modelId, scenario }, signal }),
+  cmfPredictSemester: (courseId, codPessoa, semestreAlvo, incluirOptativas = false) =>
+    request('/api/cmf/predict_semester', {
+      query: { course_id: courseId, cod_pessoa: codPessoa, semestre_alvo: semestreAlvo, incluir_optativas: incluirOptativas ? 'true' : 'false' },
+    }),
+  cmfReportFilters: (courseId) => request(`/api/cmf/report_filters/${courseId}`),
+  cmfReportAnalyze: (filters) => request('/api/cmf/report_analyze', { query: filters }),
+
+  // Dados de contexto do CMF: censo de alunos, enquete, ENEM e matriz curricular
+  uploadsStatus: () => request('/api/uploads/status'),
+  uploadContext: (kind, file, { replace = true, courseId } = {}, signal) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('replace', replace ? 'true' : 'false');
+    if (kind === 'curriculum') fd.append('course_id', String(courseId));
+    return request(CONTEXT_UPLOADS[kind].path, { method: 'POST', body: fd, signal });
+  },
+  deleteContext: (kind) => request(`/api/uploads/${kind}`, { method: 'DELETE' }),
+  deleteCurriculum: (courseId) => request(`/api/uploads/curriculum/${courseId}`, { method: 'DELETE' }),
+
   // ETL
   runEtl: (files, signal) => {
     const fd = new FormData();
@@ -163,6 +190,25 @@ export const api = {
     request(`/api/datasets/${encodeURIComponent(name)}`, { query: { offset, limit } }),
   datasetDownloadUrl: (name) => fileUrl(`/api/datasets/${encodeURIComponent(name)}/download`),
 };
+
+/**
+ * Bases de contexto do CMF e os formatos que cada leitor do backend aceita
+ * (survey_import.read_tabular_file, enem_import.parse_enem_file, matrizcurricular_import).
+ */
+export const CONTEXT_UPLOADS = {
+  alunos: { path: '/api/upload_alunos', label: 'Censo de alunos (ALUNOS)', accept: ['.csv', '.ods', '.tsv', '.txt', '.xls', '.xlsm', '.xlsx'] },
+  enquete: { path: '/api/upload_enquete', label: 'Enquete', accept: ['.csv', '.ods', '.tsv', '.txt', '.xls', '.xlsm', '.xlsx'] },
+  enem: { path: '/api/upload_enem', label: 'Notas do ENEM', accept: ['.csv', '.txt', '.xls', '.xlsx'] },
+  curriculum: { path: '/api/upload_curriculum', label: 'Matriz curricular (PDF do IFCE)', accept: ['.pdf'] },
+};
+
+/** Cenários de contexto do CMF (enem_import.build_contexto_scenarios). */
+export const CMF_SCENARIOS = [
+  { value: 'ENEM_cota', label: 'ENEM + cota (padrão)' },
+  { value: 'ENEM', label: 'ENEM' },
+  { value: 'basico_cota', label: 'Básico + cota' },
+  { value: 'basico', label: 'Básico' },
+];
 
 /** Extensões aceitas pelo ETL (extract_csv.SUPPORTED_EXTENSIONS no backend). */
 export const ACCEPTED_EXTENSIONS = ['.csv', '.json', '.ods', '.parquet', '.pdf', '.tsv', '.txt', '.xls', '.xlsm', '.xlsx'];
